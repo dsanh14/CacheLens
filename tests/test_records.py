@@ -88,6 +88,12 @@ def test_wrong_field_type_is_rejected(field, value):
         RequestRecord.from_dict({**FULL, field: value})
 
 
+@pytest.mark.parametrize("value", ["", "yesterday", "2026-13-40"])
+def test_empty_or_invalid_timestamp_is_rejected(value):
+    with pytest.raises(ValueError, match="timestamp"):
+        RequestRecord.from_dict({**FULL, "timestamp": value})
+
+
 def test_null_params_default_to_empty():
     assert RequestRecord.from_dict({**FULL, "params": None}).params == {}
 

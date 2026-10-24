@@ -44,3 +44,33 @@ def schema(
         typer.echo(text, nl=False)
     else:
         output.write_text(text)
+
+
+@app.command()
+def synth(
+    output: Annotated[Path, typer.Option("--output", "-o", help="Trace JSONL to write.")],
+    requests: Annotated[int, typer.Option("--requests", "-n")] = 500,
+    templates: Annotated[int, typer.Option("--templates", "-t")] = 10,
+    seed: Annotated[int, typer.Option()] = 0,
+    mix: Annotated[
+        str | None, typer.Option(help="Fault weights, e.g. 'clean=1,dynamic_field=3'.")
+    ] = None,
+    min_words: Annotated[int, typer.Option(help="Min instruction words per template.")] = 150,
+    max_words: Annotated[int, typer.Option(help="Max instruction words per template.")] = 400,
+    template_ids: Annotated[
+        bool, typer.Option(help="Include template_id in records (labels always keep it).")
+    ] = True,
+) -> None:
+    """Write a synthetic trace with ground-truth fault labels (``*.labels.jsonl``)."""
+    from cachelens import synth as synth_mod
+
+    config = synth_mod.SynthConfig(
+        n_requests=requests,
+        n_templates=templates,
+        seed=seed,
+        instruction_words=(min_words, max_words),
+        include_template_id=template_ids,
+        **({"fault_mix": synth_mod.parse_mix(mix)} if mix else {}),
+    )
+    labels = synth_mod.write_trace(synth_mod.generate(config), output)
+    typer.echo(f"wrote {requests} requests to {output} and labels to {labels}")

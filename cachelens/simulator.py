@@ -26,6 +26,7 @@ from array import array
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from cachelens.records import RequestRecord
 
@@ -116,8 +117,16 @@ class VllmPrefixCache(CacheRuleSet):
         return CacheOutcome(prompt_tokens=n, cached_tokens=hits * self.block_size)
 
 
+def _as_utc(ts: datetime) -> datetime:
+    """Naive timestamps (no timezone) are read as UTC, so they order with aware ones."""
+    return ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
+
+
 def processing_order(records: Sequence[RequestRecord]) -> list[int]:
-    """Indices in timestamp order (stable), or file order if any timestamp is missing."""
+    """Indices in timestamp order (stable), or file order if any timestamp is missing.
+
+    Contract 1 accepts timestamps with or without a timezone; ones without are UTC.
+    """
     if any(r.timestamp is None for r in records):
         return list(range(len(records)))
-    return sorted(range(len(records)), key=lambda i: records[i].timestamp)
+    return sorted(range(len(records)), key=lambda i: _as_utc(records[i].timestamp))

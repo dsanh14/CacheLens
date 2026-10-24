@@ -10,7 +10,7 @@ The simulator follows vLLM automatic prefix caching: https://docs.vllm.ai/en/lat
 - Each block's hash chains on its parent block's hash, its token ids, and extra keys (the model id), so a block matches only when its whole prefix matches.
 - A request's cached tokens are the leading run of blocks already in the cache, times `block_size`.
 - After a request, all its full blocks are cached. Eviction is LRU with a configurable capacity in blocks (unbounded by default). As in vLLM's free block queue, a finished request's blocks are freed tail-first, so prefix blocks outlive tail blocks under pressure.
-- Requests are processed in timestamp order, or file order if any timestamp is missing.
+- Requests are processed in timestamp order, or file order if any timestamp is missing. Timestamps without a timezone are read as UTC, so a trace that mixes both still sorts. Whether Contract 1 should require a timezone is an open question for Marc.
 - `block_size` defaults to 16 (vLLM's default) and can be set from the replay's `engine_info` (`VllmPrefixCache.from_engine_info`), so simulated and measured numbers line up.
 
 ## Decision: recompute the last prompt token by default

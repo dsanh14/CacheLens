@@ -162,3 +162,16 @@ def test_processing_order_sorts_by_timestamp_stably():
 def test_processing_order_falls_back_to_file_order():
     records = [rec(0, datetime(2026, 1, 2, tzinfo=UTC)), rec(1, None), rec(2, None)]
     assert processing_order(records) == [0, 1, 2]
+
+
+def test_processing_order_reads_naive_timestamps_as_utc():
+    # Contract 1 accepts timestamps with and without a timezone; naive ones are UTC.
+    stamps = ["2026-10-24T10:31:05", "2026-10-24T10:31:00Z", "2026-10-24T12:31:02+02:00"]
+    records = [
+        RequestRecord.from_dict(
+            {"request_id": f"r{i}", "timestamp": stamp, "provider": "vllm", "model": "m",
+             "messages": [{"role": "user", "content": "x"}]}
+        )
+        for i, stamp in enumerate(stamps)
+    ]  # fmt: skip
+    assert processing_order(records) == [1, 2, 0]  # 10:31:00Z, 10:31:02Z, 10:31:05 (naive)

@@ -1,0 +1,141 @@
+import itertools
+import json
+
+from conftest import TINY_TOKENIZER
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from cachelens.records import RequestRecord
+from cachelens.render import Renderer, locate_segments
+
+TOOLS = [
+    {"type": "function", "function": {"name": "search", "parameters": {"q": "str"}}},
+    {"type": "function", "function": {"name": "lookup", "parameters": {"id": "int"}}},
+]
+
+
+def make_record(messages, tools=None, request_id="r1"):
+    return RequestRecord(
+        request_id=request_id, timestamp=None, provider="vllm", model="m",
+        messages=messages, tools=tools,
+    )  # fmt: skip
+
+
+CHAT = make_record(
+    [
+        {"role": "system", "content": "You are terse."},
+        {"role": "user", "content": "Find the café hours."},
+    ],
+    tools=TOOLS,
+)
+
+
+def test_render_is_deterministic(renderer):
+    assert renderer.render(CHAT) == renderer.render(CHAT)
+    assert Renderer(TINY_TOKENIZER).render(CHAT) == renderer.render(CHAT)
+
+
+def test_token_ids_are_the_tokenized_chat_template(renderer):
+    rendered = renderer.render(CHAT)
+    tok = renderer.tokenizer
+    expected_text = tok.apply_chat_template(
+        CHAT.messages, tools=CHAT.tools, tokenize=False, add_generation_prompt=True
+    )
+    assert rendered.text == expected_text
+    assert list(rendered.token_ids) == tok(expected_text, add_special_tokens=False)["input_ids"]
+
+
+def test_token_spans_cover_text_contiguously(renderer):
+    rendered = renderer.render(CHAT)
+    spans = rendered.token_spans
+    assert len(spans) == len(rendered.token_ids)
+    assert spans[0][0] == 0 and spans[-1][1] == len(rendered.text)
+    assert all(a[1] == b[0] for a, b in itertools.pairwise(spans))
+    assert "".join(rendered.text[s:e] for s, e in spans) == rendered.text
+
+
+def test_message_segments_locate_content_with_roles(renderer):
+    rendered = renderer.render(CHAT)
+    messages = [s for s in rendered.segments if s.kind == "message"]
+    assert [(s.index, s.role) for s in messages] == [(0, "system"), (1, "user")]
+    for seg in messages:
+        assert rendered.text[seg.char_start : seg.char_end] == CHAT.messages[seg.index]["content"]
+
+
+def test_tool_segments_are_marked_and_located(renderer):
+    rendered = renderer.render(CHAT)
+    tools = [s for s in rendered.segments if s.kind == "tool"]
+    assert [s.index for s in tools] == [0, 1]
+    for seg in tools:
+        assert rendered.text[seg.char_start : seg.char_end] == json.dumps(TOOLS[seg.index])
+    char = rendered.text.index('"search"')
+    location = rendered.locate(rendered.token_at_char(char))
+    assert location.segment is not None and location.segment.kind == "tool"
+    assert location.in_tool_schema
+
+
+def test_locate_maps_tokens_to_message_and_template(renderer):
+    rendered = renderer.render(CHAT)
+    user_char = rendered.text.index("café")
+    loc = rendered.locate(rendered.token_at_char(user_char))
+    assert (loc.segment.kind, loc.segment.index, loc.segment.role) == ("message", 1, "user")
+    assert not loc.in_tool_schema
+    assert rendered.locate(0).segment is None  # <|im_start|> is template scaffolding
+
+
+def test_final_message_start_points_at_last_message(renderer):
+    rendered = renderer.render(CHAT)
+    start = rendered.final_message_token_start
+    char = rendered.token_spans[start][0]
+    assert rendered.text[char:].startswith("Find the café hours.")
+
+
+def test_unlocatable_content_is_marked_unmapped(renderer):
+    tok = renderer.tokenizer
+    trimming = Renderer(TINY_TOKENIZER)
+    trimming.tokenizer.chat_template = tok.chat_template.replace(
+        "message.content +", "message.content | trim +"
+    )
+    record = make_record(
+        [{"role": "system", "content": "Static."}, {"role": "user", "content": "  padded  "}]
+    )
+    rendered = trimming.render(record)
+    user = next(s for s in rendered.segments if s.index == 1)
+    assert not user.mapped and user.char_start is None
+    assert rendered.unmapped_segment_count == 1
+    assert rendered.final_message_token_start == len(rendered.token_ids)
+
+
+def test_non_string_content_is_unmapped_not_guessed():
+    text = "<|im_start|>user\n[]<|im_end|>"
+    segments = locate_segments(text, [{"role": "user", "content": []}], tools=None)
+    assert segments[0].mapped is False
+
+
+def test_chat_template_hash_is_stable_and_sensitive():
+    a, b = Renderer(TINY_TOKENIZER), Renderer(TINY_TOKENIZER)
+    assert a.chat_template_hash == b.chat_template_hash
+    assert a.chat_template_hash.startswith("sha256:")
+    b.tokenizer.chat_template += " "
+    assert b.chat_template_hash != a.chat_template_hash
+
+
+def test_missing_tool_json_is_unmapped():
+    segments = locate_segments("no tools here", [], tools=[{"name": "x"}])
+    assert segments == (segments[0],) and not segments[0].mapped and segments[0].kind == "tool"
+
+
+@settings(max_examples=50, deadline=None)
+@given(
+    system=st.text(st.characters(blacklist_categories=("Cs",)), max_size=60),
+    user=st.text(st.characters(blacklist_categories=("Cs",)), min_size=1, max_size=60),
+)
+def test_offset_map_round_trips_for_arbitrary_text(renderer, system, user):
+    rendered = renderer.render(
+        make_record([{"role": "system", "content": system}, {"role": "user", "content": user}])
+    )
+    assert "".join(rendered.text[s:e] for s, e in rendered.token_spans) == rendered.text
+    assert renderer.tokenizer.decode(rendered.token_ids) == rendered.text
+    for seg in rendered.segments:
+        content = [system, user][seg.index]
+        assert seg.mapped and rendered.text[seg.char_start : seg.char_end] == content

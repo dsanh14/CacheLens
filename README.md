@@ -47,12 +47,12 @@ uv run cachelens analyze trace.jsonl -o result.json
 ```text
 Prefix reuse (simulated, vLLM rules)
 template  requests  hit rate  cached-token share
-tmpl-03   37        97%       3.4%
-tmpl-04   37        97%       6.4%
-tmpl-02   42        98%       55.5%
-tmpl-00   39        97%       89.5%
-tmpl-01   45        98%       94.3%
-ALL       200       98%       46.1%
+tmpl-03   31        97%       1.5%
+tmpl-04   44        98%       6.2%
+tmpl-02   42        98%       61.5%
+tmpl-00   46        96%       90.3%
+tmpl-01   37        97%       94.0%
+ALL       200       97%       45.8%
 ```
 
 In this trace, `tmpl-03` has a timestamp near the top of its system prompt (`dynamic_field`), `tmpl-04` puts retrieved documents before its instructions (`retrieval_placement`), `tmpl-02` shuffles its tools (`schema_ordering`), `tmpl-00` rotates prompt versions (`template_variant`), and `tmpl-01` is clean.

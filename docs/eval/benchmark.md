@@ -6,6 +6,6 @@ Command: `PYTHONPATH=. uv run python scripts/benchmark.py --requests 10000 --tem
 
 | Date | Commit stage | Machine | Requests | Prompt tokens | Tokenizer | Render only | Full analyze |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10-24 | PR 6 (render + group + simulate) | Apple Silicon (arm64), macOS, Python 3.12.13 | 10,000 | 7,660,051 | Qwen/Qwen2.5-0.5B-Instruct | 8.7 s | 9.4 s |
+| 2026-10-24 | PR 6 (render + group + simulate) | Apple Silicon (arm64), macOS, Python 3.12.13 | 10,000 | 7,668,500 | Qwen/Qwen2.5-0.5B-Instruct | 9.3 s | 10.8 s |
 
 Rendering (chat template + tokenization) dominates; grouping and the block-hash simulation take under 1 s. Re-run this after the divergence finder and classifier land.

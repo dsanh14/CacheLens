@@ -7,7 +7,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from cachelens.records import RequestRecord
-from cachelens.render import Renderer, locate_segments
+from cachelens.render import Renderer, content_placeholder, locate_segments
 
 TOOLS = [
     {"type": "function", "function": {"name": "search", "parameters": {"q": "str"}}},
@@ -183,6 +183,20 @@ def test_chat_template_hash_is_stable_and_sensitive():
     assert a.chat_template_hash.startswith("sha256:")
     b.tokenizer.chat_template += " "
     assert b.chat_template_hash != a.chat_template_hash
+
+
+@pytest.mark.parametrize(
+    "skeleton",
+    [
+        "<b>" + content_placeholder(0) + "</b>",  # scaffolding differs (template branched)
+        "<a></a>",  # the template dropped the message
+    ],
+    ids=["scaffold-differs", "message-dropped"],
+)
+def test_message_that_does_not_line_up_with_the_skeleton_is_unmapped(skeleton):
+    text = "<a>hi</a>"
+    segments = locate_segments(text, [{"role": "user", "content": "hi"}], None, skeleton)
+    assert segments[0].mapped is False
 
 
 def test_missing_tool_json_is_unmapped():

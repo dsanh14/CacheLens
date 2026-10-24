@@ -9,13 +9,40 @@ detect, so nothing here sorts or normalizes it.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 _REQUIRED = ("request_id", "provider", "model", "messages")
+
+
+def _is_str(value: Any) -> bool:
+    return isinstance(value, str)
+
+
+def _is_object_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, dict) for item in value)
+
+
+# Type check and description per field. null is allowed for optional fields and
+# caught by the required-field check otherwise, so these only see non-null values.
+_TYPES: dict[str, tuple[Callable[[Any], bool], str]] = {
+    "request_id": (_is_str, "a string"),
+    "timestamp": (_is_str, "an ISO 8601 string"),
+    "provider": (_is_str, "a string"),
+    "model": (_is_str, "a string"),
+    "messages": (_is_object_list, "a list of objects"),
+    "tools": (_is_object_list, "a list of objects"),
+    "params": (lambda v: isinstance(v, dict), "an object"),
+    "response_text": (_is_str, "a string"),
+    "reported_cached_tokens": (
+        lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "an integer",
+    ),
+    "template_id": (_is_str, "a string"),
+}
 
 
 @dataclass(frozen=True)
@@ -33,6 +60,8 @@ class RequestRecord:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RequestRecord:
+        if not isinstance(data, dict):
+            raise ValueError(f"a RequestRecord must be a JSON object, got {type(data).__name__}")
         known = {f.name for f in fields(cls)}
         unknown = sorted(set(data) - known)
         if unknown:
@@ -40,6 +69,12 @@ class RequestRecord:
         missing = [name for name in _REQUIRED if data.get(name) is None]
         if missing:
             raise ValueError(f"missing required RequestRecord field(s): {', '.join(missing)}")
+        for name, value in data.items():
+            is_valid, expected = _TYPES[name]
+            if value is not None and not is_valid(value):
+                raise ValueError(
+                    f"RequestRecord field {name!r} must be {expected}, got {type(value).__name__}"
+                )
         timestamp = data.get("timestamp")
         return cls(
             request_id=data["request_id"],

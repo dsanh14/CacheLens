@@ -65,6 +65,41 @@ def test_unknown_field_is_rejected():
         RequestRecord.from_dict({**FULL, "surprise": 1})
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("request_id", 1),
+        ("timestamp", 1729765865),
+        ("provider", ["vllm"]),
+        ("model", None),
+        ("messages", "hello"),
+        ("messages", ["hello"]),
+        ("tools", {"name": "zeta"}),
+        ("tools", ["zeta"]),
+        ("params", []),
+        ("response_text", 5),
+        ("reported_cached_tokens", "32"),
+        ("reported_cached_tokens", True),
+        ("template_id", 3),
+    ],
+)
+def test_wrong_field_type_is_rejected(field, value):
+    with pytest.raises(ValueError, match=field):
+        RequestRecord.from_dict({**FULL, field: value})
+
+
+def test_null_params_default_to_empty():
+    assert RequestRecord.from_dict({**FULL, "params": None}).params == {}
+
+
+@pytest.mark.parametrize("line", ["[]", "42", '"r1"', "null"])
+def test_non_object_line_is_rejected_with_its_line(tmp_path, line):
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps(FULL) + "\n" + line + "\n")
+    with pytest.raises(ValueError, match=r"line 2: .*JSON object"):
+        read_jsonl(path)
+
+
 def test_blank_lines_are_skipped_and_errors_name_the_line(tmp_path):
     path = tmp_path / "trace.jsonl"
     path.write_text(json.dumps(FULL) + "\n\n{not json}\n")

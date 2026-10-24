@@ -1,3 +1,4 @@
+import pytest
 from typer.testing import CliRunner
 
 import cachelens
@@ -33,3 +34,14 @@ def test_synth_command_writes_trace_and_labels(tmp_path) -> None:
     assert result.exit_code == 0, result.output
     assert len(out.read_text().splitlines()) == 20
     assert len((tmp_path / "t.labels.jsonl").read_text().splitlines()) == 20
+
+
+@pytest.mark.parametrize(
+    "options", [["-t", "0"], ["--min-words", "0", "--max-words", "0"], ["--mix", "clean=0"]]
+)
+def test_synth_command_reports_invalid_options(tmp_path, options) -> None:
+    out = tmp_path / "t.jsonl"
+    result = runner.invoke(app, ["synth", "-o", str(out), *options])
+    assert result.exit_code == 2, result.output
+    assert "Invalid value" in result.output
+    assert not out.exists()

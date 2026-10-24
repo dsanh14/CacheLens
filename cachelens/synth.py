@@ -17,6 +17,7 @@ All randomness flows from ``SynthConfig.seed``; nothing reads the wall clock.
 from __future__ import annotations
 
 import json
+import math
 import random
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -67,10 +68,22 @@ class SynthConfig:
     n_requests: int = 500
     n_templates: int = 10
     fault_mix: dict[str, float] = field(default_factory=lambda: dict.fromkeys(FAULTS, 1.0))
+    # Inclusive bounds on each template's instruction body, in words. The one-line
+    # sign-off ("Always sign off as <name>.") comes on top of it.
     instruction_words: tuple[int, int] = (150, 400)
     seed: int = 0
     include_template_id: bool = True
     model: str = "Qwen/Qwen2.5-0.5B-Instruct"
+
+    def __post_init__(self) -> None:
+        if self.n_requests < 0:
+            raise ValueError(f"n_requests must be >= 0, got {self.n_requests}")
+        if self.n_templates < 1:
+            raise ValueError(f"n_templates must be >= 1, got {self.n_templates}")
+        low, high = self.instruction_words
+        if not 1 <= low <= high:
+            raise ValueError(f"instruction_words must satisfy 1 <= min <= max, got {low}, {high}")
+        _check_mix(self.fault_mix)
 
 
 @dataclass(frozen=True)
@@ -99,14 +112,31 @@ class _Template:
     documents: list[str]
 
 
+def _check_mix(mix: dict[str, float]) -> None:
+    """Fault weights must name known faults, be finite and >= 0, and not sum to 0."""
+    for name, weight in mix.items():
+        if name not in FAULTS:
+            raise ValueError(f"fault_mix: unknown fault {name!r}; expected one of {FAULTS}")
+        if not math.isfinite(weight) or weight < 0:
+            raise ValueError(
+                f"fault_mix: weight for {name!r} must be finite and >= 0, got {weight}"
+            )
+    if not sum(mix.values()) > 0:
+        raise ValueError(f"fault_mix: weights must add up to more than 0, got {mix}")
+
+
 def parse_mix(text: str) -> dict[str, float]:
     """Parse ``"clean=1,dynamic_field=3"`` into normalized weights."""
     weights = {}
     for part in text.split(","):
         name, _, value = part.partition("=")
-        if name.strip() not in FAULTS:
-            raise ValueError(f"unknown fault {name.strip()!r}; expected one of {FAULTS}")
-        weights[name.strip()] = float(value)
+        try:
+            weights[name.strip()] = float(value)
+        except ValueError:
+            raise ValueError(
+                f"fault_mix: weight for {name.strip()!r} isn't a number: {value!r}"
+            ) from None
+    _check_mix(weights)
     total = sum(weights.values())
     return {name: w / total for name, w in weights.items()}
 
@@ -130,11 +160,30 @@ def _sentence(rng: random.Random) -> str:
 
 
 def _paragraphs(rng: random.Random, n_words: int) -> list[str]:
+    """Sentences totalling exactly ``n_words`` words; the last one is trimmed to fit."""
     sentences, count = [], 0
     while count < n_words:
-        sentences.append(_sentence(rng))
-        count += len(sentences[-1].split())
+        words = _sentence(rng).removesuffix(".").split()[: n_words - count]
+        sentences.append(" ".join(words) + ".")
+        count += len(words)
     return sentences
+
+
+def _replacement(rng: random.Random, sentence: str) -> str:
+    """A different sentence with the same word count, so variants keep their length."""
+    n = len(sentence.split())
+    while (new := " ".join(rng.choices(_WORDS, k=n)).capitalize() + ".") == sentence:
+        pass
+    return new
+
+
+def _template_names(n: int, rng: random.Random) -> list[str]:
+    """Distinct assistant names; past the base list, numbered repeats ("Atlas 2")."""
+    if n <= len(_NAMES):
+        return rng.sample(_NAMES, k=n)
+    base = rng.sample(_NAMES, k=len(_NAMES))
+    return [base[i % len(base)] + (f" {i // len(base) + 1}" if i >= len(base) else "")
+            for i in range(n)]  # fmt: skip
 
 
 def _tool(name: str, rng: random.Random) -> dict[str, Any]:
@@ -161,7 +210,8 @@ def _make_template(index: int, fault: str, name: str, config: SynthConfig, rng: 
     if fault == "template_variant":
         for _ in range(rng.choice([1, 2])):
             variant = list(sentences)
-            variant[rng.randrange(max(1, len(sentences) // 2))] = _sentence(rng)
+            k = rng.randrange(max(1, len(sentences) // 2))
+            variant[k] = _replacement(rng, sentences[k])
             instructions.append(" ".join(variant) + f"\nAlways sign off as {name}.")
     documents = []
     if fault == "retrieval_placement":
@@ -251,7 +301,7 @@ def _request(i: int, t: _Template, ts: datetime, rng: random.Random, config: Syn
 def generate(config: SynthConfig) -> SynthTrace:
     rng = random.Random(config.seed)
     faults = _allocate(config.fault_mix, config.n_templates, rng)
-    names = rng.sample(_NAMES, k=config.n_templates)
+    names = _template_names(config.n_templates, rng)
     templates = [_make_template(i, f, names[i], config, rng) for i, f in enumerate(faults)]
     records, labels = [], []
     ts = _START

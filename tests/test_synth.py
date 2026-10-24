@@ -4,7 +4,15 @@ from collections import defaultdict
 import pytest
 
 from cachelens.records import read_jsonl
-from cachelens.synth import FAULTS, SynthConfig, generate, parse_mix, read_labels, write_trace
+from cachelens.synth import (
+    FAULTS,
+    SynthConfig,
+    _replacement,
+    generate,
+    parse_mix,
+    read_labels,
+    write_trace,
+)
 
 
 def canonical(tools):
@@ -118,3 +126,57 @@ def test_parse_mix():
     assert parse_mix("clean=1,dynamic_field=3") == {"clean": 0.25, "dynamic_field": 0.75}
     with pytest.raises(ValueError, match="bogus"):
         parse_mix("bogus=1")
+
+
+def instruction_body(record):
+    """The instruction paragraph: after the last blank line, before the sign-off."""
+    return record.messages[0]["content"].rsplit("\n\n", 1)[1].split("\nAlways sign off as ")[0]
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+@pytest.mark.parametrize("bounds", [(1, 1), (5, 9), (40, 60)])
+def test_instruction_body_stays_within_word_bounds(fault, bounds):
+    for record in one_fault(fault, instruction_words=bounds).records:
+        assert bounds[0] <= len(instruction_body(record).split()) <= bounds[1]
+
+
+def test_more_templates_than_base_names():
+    trace = generate(SynthConfig(n_requests=60, n_templates=30))
+    assert len({label.template_id for label in trace.labels}) == 30
+    headers = {r.messages[0]["content"].split(",")[0] for r in trace.records}  # "You are <name>"
+    assert len(headers) == 30
+
+
+@pytest.mark.parametrize(
+    "kwargs, field_name",
+    [
+        ({"n_templates": 0}, "n_templates"),
+        ({"n_requests": -1}, "n_requests"),
+        ({"instruction_words": (0, 0)}, "instruction_words"),
+        ({"instruction_words": (10, 5)}, "instruction_words"),
+        ({"fault_mix": {"clean": 0.0}}, "fault_mix"),
+        ({"fault_mix": {"clean": -1.0, "dynamic_field": 2.0}}, "fault_mix"),
+        ({"fault_mix": {"clean": float("nan")}}, "fault_mix"),
+        ({"fault_mix": {"bogus": 1.0}}, "fault_mix"),
+    ],
+)
+def test_invalid_config_is_rejected(kwargs, field_name):
+    with pytest.raises(ValueError, match=field_name):
+        SynthConfig(**kwargs)
+
+
+@pytest.mark.parametrize("text", ["clean=0", "clean=-1,dynamic_field=2", "clean=abc", "clean=inf"])
+def test_parse_mix_rejects_bad_weights(text):
+    with pytest.raises(ValueError, match="clean"):
+        parse_mix(text)
+
+
+def test_variant_replacement_retries_until_the_sentence_differs():
+    class ScriptedRng:  # first draw reproduces the original sentence, second doesn't
+        def __init__(self):
+            self.draws = iter([["same", "same"], ["other", "words"]])
+
+        def choices(self, population, k):
+            return next(self.draws)
+
+    assert _replacement(ScriptedRng(), "Same same.") == "Other words."

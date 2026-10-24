@@ -1,0 +1,72 @@
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from cachelens.records import RequestRecord, read_jsonl, write_jsonl
+
+FULL = {
+    "request_id": "r1",
+    "timestamp": "2026-10-24T10:31:05Z",
+    "provider": "vllm",
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "messages": [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hi"}],
+    "tools": [
+        {"type": "function", "function": {"name": "zeta", "parameters": {"b": 1, "a": 2}}},
+        {"type": "function", "function": {"name": "alpha", "parameters": {}}},
+    ],
+    "params": {"temperature": 0},
+    "response_text": "Hello",
+    "reported_cached_tokens": 32,
+    "template_id": "chat-v1",
+}
+
+
+def test_jsonl_round_trip_is_lossless(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps(FULL) + "\n")
+    records = read_jsonl(path)
+    out = tmp_path / "out.jsonl"
+    write_jsonl(records, out)
+    assert read_jsonl(out) == records
+    assert json.loads(out.read_text()) == {**FULL, "timestamp": "2026-10-24T10:31:05+00:00"}
+
+
+def test_tool_order_and_key_order_are_preserved(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps(FULL) + "\n")
+    (record,) = read_jsonl(path)
+    assert [t["function"]["name"] for t in record.tools] == ["zeta", "alpha"]
+    assert list(record.tools[0]["function"]["parameters"]) == ["b", "a"]
+    assert list(record.tools[0]) == ["type", "function"]
+
+
+def test_timestamp_is_parsed_as_aware_datetime():
+    record = RequestRecord.from_dict(FULL)
+    assert record.timestamp == datetime(2026, 10, 24, 10, 31, 5, tzinfo=UTC)
+
+
+def test_optional_fields_default_to_none():
+    minimal = {k: FULL[k] for k in ("request_id", "provider", "model", "messages")}
+    record = RequestRecord.from_dict(minimal)
+    assert record.timestamp is None
+    assert record.tools is None
+    assert record.params == {}
+    assert record.template_id is None
+
+
+def test_missing_required_field_is_rejected():
+    with pytest.raises(ValueError, match="model"):
+        RequestRecord.from_dict({k: v for k, v in FULL.items() if k != "model"})
+
+
+def test_unknown_field_is_rejected():
+    with pytest.raises(ValueError, match="surprise"):
+        RequestRecord.from_dict({**FULL, "surprise": 1})
+
+
+def test_blank_lines_are_skipped_and_errors_name_the_line(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps(FULL) + "\n\n{not json}\n")
+    with pytest.raises(ValueError, match="line 3"):
+        read_jsonl(path)

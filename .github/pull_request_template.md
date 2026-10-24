@@ -25,5 +25,5 @@ None.
 
 ## AI-review notes
 
-<!-- After CodeRabbit / Greptile post: what each flagged, which comments were accepted or declined and why.
+<!-- After Greptile posts: what it flagged, which comments were accepted or declined and why.
      Don't resolve or dismiss bot comments without replying. -->

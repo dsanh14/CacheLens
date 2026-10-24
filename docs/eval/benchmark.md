@@ -9,4 +9,4 @@ Command: `PYTHONPATH=. uv run python scripts/benchmark.py --requests 10000 --tem
 | 2026-10-24 | PR 6 (render + group + simulate) | Apple Silicon (arm64), macOS, Python 3.12.13 | 10,000 | 7,668,500 | Qwen/Qwen2.5-0.5B-Instruct | 9.3 s | 10.8 s |
 | 2026-10-24 | PR 8 (+ divergence + classifier) | same | 10,000 | 7,668,500 | Qwen/Qwen2.5-0.5B-Instruct | 9.1 s | 11.6 s |
 
-Rendering (chat template + tokenization) dominates at about 9 s. Grouping and the block-hash simulation take about 1.5 s, and divergence finding plus classification add about 1 s more. Timings vary by a few tenths of a second between runs.
+Rendering (chat template + tokenization) dominates at about 9 s. Grouping and the block-hash simulation take about 1.5 s, and divergence finding plus classification add about 1 s more. Timings vary by up to about a second between runs (three runs of the classifier stage gave 11.5–12.6 s).

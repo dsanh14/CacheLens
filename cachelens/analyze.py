@@ -36,8 +36,6 @@ class AnalysisConfig:
     capacity_blocks: int | None = None
     rule_set: str = "vllm"
     recompute_last_token: bool = True
-    divergence_window: int = 16  # recent requests searched when block one diverges
-    candidates_per_block: int = 8  # recent requests remembered per indexed block
 
 
 @dataclass(frozen=True)
@@ -124,12 +122,7 @@ def _divergence_model(finding: DivergenceFinding, analyzed: Sequence[AnalyzedReq
 
 
 def _misses(analyzed: Sequence[AnalyzedRequest], config: AnalysisConfig) -> list[Miss]:
-    findings = find_divergences(
-        analyzed,
-        config.block_size,
-        candidates_per_block=config.candidates_per_block,
-        window=config.divergence_window,
-    )
+    findings = find_divergences(analyzed, config.block_size)
     classifier = MissClassifier(analyzed, findings, config.block_size)
     misses = []
     for position, req in enumerate(analyzed):

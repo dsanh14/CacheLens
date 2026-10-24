@@ -7,7 +7,7 @@
     "rule_set": "vllm",
     "block_size": 16,
     "cache_capacity_blocks": null,
-    "config": {"divergence_window": 16},
+    "config": {"recompute_last_token": true},
     "request_count": 2,
     "unmapped_segment_rate": 0.0,
     "provenance": ["simulated"]

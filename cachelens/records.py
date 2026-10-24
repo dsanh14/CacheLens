@@ -76,9 +76,16 @@ class RequestRecord:
                     f"RequestRecord field {name!r} must be {expected}, got {type(value).__name__}"
                 )
         timestamp = data.get("timestamp")
+        if timestamp is not None:
+            try:
+                timestamp = datetime.fromisoformat(timestamp)
+            except ValueError:
+                raise ValueError(
+                    f"RequestRecord field 'timestamp' is not an ISO 8601 datetime: {timestamp!r}"
+                ) from None
         return cls(
             request_id=data["request_id"],
-            timestamp=datetime.fromisoformat(timestamp) if timestamp else None,
+            timestamp=timestamp,
             provider=data["provider"],
             model=data["model"],
             messages=data["messages"],

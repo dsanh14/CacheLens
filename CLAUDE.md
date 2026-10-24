@@ -92,7 +92,7 @@ Invariants that cut across modules:
   - Use conventional commits.
   - Write the failing tests first, from the spec's acceptance criteria, then implement.
 - **PR descriptions** name the Linear issue they close, explain what changed and why, say how it was tested (with the coverage delta), and flag any contract impact. Ask Diego for the Linear issue ID.
-- **Don't merge.** The teammate who didn't write the PR approves it. CodeRabbit, Semgrep, and CI run automatically.
+- **Don't merge.** The teammate who didn't write the PR approves it. Greptile (AI review), Semgrep, and CI run automatically.
 - **Don't add dependencies without asking.**
 
 ## Stop and ask when

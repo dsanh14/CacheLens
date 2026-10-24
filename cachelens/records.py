@@ -112,16 +112,27 @@ class RequestRecord:
 
 
 def read_jsonl(path: str | Path) -> list[RequestRecord]:
-    """Read Contract-1 JSONL. Blank lines are skipped; errors name the line number."""
+    """Read Contract-1 JSONL. Blank lines are skipped; errors name the line number.
+
+    ``request_id`` must be unique within the file; a repeat is rejected.
+    """
     records = []
+    first_line: dict[str, int] = {}  # request_id -> line it first appeared on
     with Path(path).open(encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
                 continue
             try:
-                records.append(RequestRecord.from_dict(json.loads(line)))
+                record = RequestRecord.from_dict(json.loads(line))
             except (ValueError, TypeError) as exc:
                 raise ValueError(f"{path}: line {lineno}: {exc}") from exc
+            if record.request_id in first_line:
+                raise ValueError(
+                    f"{path}: line {lineno}: duplicate request_id {record.request_id!r} "
+                    f"(first on line {first_line[record.request_id]})"
+                )
+            first_line[record.request_id] = lineno
+            records.append(record)
     return records
 
 

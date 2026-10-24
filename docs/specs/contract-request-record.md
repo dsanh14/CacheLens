@@ -21,4 +21,4 @@ One JSON object per line; blank lines are skipped.
 
 Unknown fields are rejected, so a typo or a new field fails loudly instead of being ignored.
 
-Values must have the types in the table; null is allowed for optional fields (a null `params` becomes `{}`). A wrong type, or a line that isn't a JSON object, is rejected, and `read_jsonl` names the file and line. An empty or unparseable `timestamp` is rejected too; use null when a request has no timestamp.
+Values must have the types in the table; null is allowed for optional fields (a null `params` becomes `{}`). A wrong type, or a line that isn't a JSON object, is rejected, and `read_jsonl` names the file and line. An empty or unparseable `timestamp` is rejected too; use null when a request has no timestamp. A repeated `request_id` is rejected, naming both lines.

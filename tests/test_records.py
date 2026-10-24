@@ -33,12 +33,27 @@ def test_jsonl_round_trip_is_lossless(tmp_path):
 
 
 def test_tool_order_and_key_order_are_preserved(tmp_path):
+    # Check both the record read from disk and one written back out: dict equality
+    # ignores key order, so a writer that sorted keys would otherwise go unnoticed.
     path = tmp_path / "trace.jsonl"
     path.write_text(json.dumps(FULL) + "\n")
     (record,) = read_jsonl(path)
-    assert [t["function"]["name"] for t in record.tools] == ["zeta", "alpha"]
-    assert list(record.tools[0]["function"]["parameters"]) == ["b", "a"]
-    assert list(record.tools[0]) == ["type", "function"]
+    out = tmp_path / "out.jsonl"
+    write_jsonl([record], out)
+    (written,) = read_jsonl(out)
+    for item in (record, written):
+        assert [t["function"]["name"] for t in item.tools] == ["zeta", "alpha"]
+        assert list(item.tools[0]["function"]["parameters"]) == ["b", "a"]
+        assert list(item.tools[0]) == ["type", "function"]
+    assert list(json.loads(out.read_text())) == list(FULL)
+
+
+def test_duplicate_request_id_is_rejected_with_its_line(tmp_path):
+    other = {**FULL, "response_text": "Different"}
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps(FULL) + "\n\n" + json.dumps(other) + "\n")
+    with pytest.raises(ValueError, match=r"line 3: duplicate request_id 'r1' \(first on line 1\)"):
+        read_jsonl(path)
 
 
 def test_timestamp_is_parsed_as_aware_datetime():

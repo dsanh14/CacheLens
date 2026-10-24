@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from cachelens.result import SCHEMA_PATH, AnalysisResult, CacheStats, schema_json
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE_PATH = REPO_ROOT / "tests" / "fixtures" / "analysis-result.example.json"
 
 
 def test_committed_schema_matches_model():
@@ -74,7 +75,57 @@ def test_extra_fields_are_rejected():
 
 
 def test_example_result_round_trips():
-    example_path = REPO_ROOT / "tests" / "fixtures" / "analysis-result.example.json"
-    example = json.loads(example_path.read_text())
+    example = json.loads(EXAMPLE_PATH.read_text())
     result = AnalysisResult.model_validate(example)
     assert json.loads(result.model_dump_json()) == example
+
+
+VALID_STATS = {
+    "provenance": "simulated", "request_count": 2, "prompt_tokens": 200, "cached_tokens": 16,
+    "hit_count": 1, "hit_rate": 0.5, "cached_token_share": 0.08,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("field", ["request_count", "prompt_tokens", "cached_tokens", "hit_count"])
+def test_cache_stats_rejects_negative_counts(field):
+    with pytest.raises(ValidationError, match=field):
+        CacheStats.model_validate({**VALID_STATS, field: -1})
+
+
+@pytest.mark.parametrize("field", ["hit_rate", "cached_token_share"])
+@pytest.mark.parametrize("value", [-0.1, 1.5])
+def test_cache_stats_rejects_rates_outside_zero_to_one(field, value):
+    with pytest.raises(ValidationError, match=field):
+        CacheStats.model_validate({**VALID_STATS, field: value})
+
+
+def test_from_counts_rejects_impossible_counts():
+    # More hits than requests: the derived hit_rate of 2.0 is out of range.
+    with pytest.raises(ValidationError):
+        CacheStats.from_counts("simulated", request_count=1, prompt_tokens=10,
+                               cached_tokens=0, hit_count=2)  # fmt: skip
+
+
+def test_cache_stats_rejects_more_hits_than_requests():
+    # Rates in range, counts inconsistent: only the cross-field check catches it.
+    with pytest.raises(ValidationError, match="hit_count"):
+        CacheStats.model_validate({**VALID_STATS, "request_count": 1, "hit_count": 2})
+
+
+def test_cache_stats_rejects_more_cached_than_prompt_tokens():
+    with pytest.raises(ValidationError, match="cached_tokens"):
+        CacheStats.model_validate({**VALID_STATS, "prompt_tokens": 10, "cached_tokens": 16})
+
+
+def test_unsupported_schema_version_is_rejected():
+    example = json.loads(EXAMPLE_PATH.read_text())
+    example["metadata"]["schema_version"] = "9.9.9"
+    with pytest.raises(ValidationError, match="schema_version"):
+        AnalysisResult.model_validate(example)
+
+
+def test_example_top_causes_are_ranked_by_tokens_lost():
+    result = AnalysisResult.model_validate(json.loads(EXAMPLE_PATH.read_text()))
+    for template in result.templates:
+        lost = [c.tokens_lost for c in template.top_causes]
+        assert lost == sorted(lost, reverse=True), template.template_id

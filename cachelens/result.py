@@ -2,7 +2,8 @@
 
 Spec: ``docs/specs/contract-analysis-result.md``. The JSON schema is committed at
 ``schemas/analysis-result.schema.json``; regenerate it with ``cachelens schema -o ...``
-whenever these models change, and bump ``SCHEMA_VERSION``.
+whenever these models change, and bump ``SCHEMA_VERSION`` (and the ``SchemaVersion``
+literal, which rejects payloads claiming any other version).
 
 Every model that carries token counts or rates has a ``provenance`` label, so a
 simulated number can never be presented as measured.
@@ -14,9 +15,10 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION = "0.1.0"
+SchemaVersion = Literal["0.1.0"]
+SCHEMA_VERSION: SchemaVersion = "0.1.0"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "analysis-result.schema.json"
 
 Provenance = Literal["simulated", "measured", "estimated"]
@@ -39,7 +41,7 @@ class _Model(BaseModel):
 
 class RunMetadata(_Model):
     cachelens_version: str
-    schema_version: str = SCHEMA_VERSION
+    schema_version: SchemaVersion = SCHEMA_VERSION
     tokenizer_id: str
     chat_template_hash: str
     rule_set: str
@@ -56,12 +58,20 @@ class RunMetadata(_Model):
 
 class CacheStats(_Model):
     provenance: Provenance
-    request_count: int
-    prompt_tokens: int
-    cached_tokens: int
-    hit_count: int = Field(description="Requests with cached_tokens > 0.")
-    hit_rate: float
-    cached_token_share: float
+    request_count: int = Field(ge=0)
+    prompt_tokens: int = Field(ge=0)
+    cached_tokens: int = Field(ge=0)
+    hit_count: int = Field(ge=0, description="Requests with cached_tokens > 0.")
+    hit_rate: float = Field(ge=0, le=1)
+    cached_token_share: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _counts_are_consistent(self) -> CacheStats:
+        if self.hit_count > self.request_count:
+            raise ValueError("hit_count can't exceed request_count")
+        if self.cached_tokens > self.prompt_tokens:
+            raise ValueError("cached_tokens can't exceed prompt_tokens")
+        return self
 
     @classmethod
     def from_counts(

@@ -23,6 +23,9 @@
 - **Miss definition.** A request is a miss when `cached_tokens < reusable_prefix_tokens`, where `reusable_prefix_tokens` is the number of full-block tokens before the final message. Divergence inside the final user turn is expected and is not a miss.
 - **Cause labels:** `schema_ordering`, `dynamic_field`, `retrieval_placement`, `template_variant`, `cold_start`, `below_block`, `evicted`, `unknown`. `Evidence.rule` names the rule that fired; `spans` and `facts` say why.
 - **Unknown fields are rejected** (`extra="forbid"`), so a schema change is always a version bump.
+- **Version.** `schema_version` must be exactly `0.1.0`; a payload claiming any other version is rejected.
+- **Bounds.** In `CacheStats`, counts are ≥ 0 and `hit_rate` and `cached_token_share` are between 0 and 1 (both in the JSON schema). `hit_count ≤ request_count` and `cached_tokens ≤ prompt_tokens` are enforced by the pydantic model only, because JSON Schema can't express cross-field rules; a consumer validating with the schema alone won't catch those two.
+- **Ordering.** `top_causes` is sorted by `tokens_lost`, descending. The example fixture follows this, and a test checks it.
 
 ## Reserved for later versions
 

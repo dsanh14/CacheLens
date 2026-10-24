@@ -35,8 +35,8 @@
         "cached_token_share": 0.08
       },
       "top_causes": [
-        {"provenance": "simulated", "label": "dynamic_field", "miss_count": 1, "tokens_lost": 64},
-        {"provenance": "simulated", "label": "cold_start", "miss_count": 1, "tokens_lost": 80}
+        {"provenance": "simulated", "label": "cold_start", "miss_count": 1, "tokens_lost": 80},
+        {"provenance": "simulated", "label": "dynamic_field", "miss_count": 1, "tokens_lost": 64}
       ]
     }
   ],

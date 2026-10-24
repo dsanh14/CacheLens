@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from conftest import TINY_TOKENIZER
 from typer.testing import CliRunner
@@ -87,3 +89,68 @@ def test_cli_analyze_writes_valid_result(tmp_path, trace):
     parsed = AnalysisResult.model_validate_json(out.read_text())
     assert parsed.metadata.request_count == 80
     assert "cached-token share" in run.output and "simulated" in run.output
+
+
+def test_renderer_must_match_the_configured_tokenizer(trace, renderer):
+    with pytest.raises(ValueError, match="tokenizer"):
+        analyze(trace.records, AnalysisConfig(tokenizer_id="some/other-model"), renderer)
+
+
+def _cli(*args):
+    return CliRunner().invoke(app, ["analyze", *map(str, args), "--tokenizer", TINY_TOKENIZER])
+
+
+@pytest.mark.parametrize("link", ["same-path", "symlink", "hardlink"])
+def test_cli_analyze_refuses_to_overwrite_its_input(tmp_path, trace, link):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    before = path.read_text()
+    out = path
+    if link == "symlink":
+        out = tmp_path / "out.json"
+        out.symlink_to(path)
+    elif link == "hardlink":
+        out = tmp_path / "out.json"
+        os.link(path, out)
+    run = _cli(path, "-o", out)
+    assert run.exit_code == 2, run.output
+    assert "Invalid value" in run.output
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("option", [["--block-size", "0"], ["--capacity-blocks", "0"]])
+def test_cli_analyze_rejects_non_positive_sizes(tmp_path, trace, option):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    run = _cli(path, "-o", tmp_path / "r.json", *option)
+    assert run.exit_code == 2, run.output
+    assert not (tmp_path / "r.json").exists()
+
+
+def test_cli_analyze_reports_a_malformed_trace_line(tmp_path):
+    path = tmp_path / "bad.jsonl"
+    path.write_text("{not json}\n")
+    run = _cli(path, "-o", tmp_path / "r.json")
+    assert run.exit_code == 2, run.output
+    assert "Invalid value" in run.output and "line 1" in run.output
+
+
+def test_cli_analyze_reports_a_missing_trace(tmp_path):
+    run = _cli(tmp_path / "missing.jsonl", "-o", tmp_path / "r.json")
+    assert run.exit_code == 2, run.output
+
+
+def test_cli_analyze_reports_an_unloadable_tokenizer(tmp_path, trace):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    args = [
+        "analyze",
+        str(path),
+        "-o",
+        str(tmp_path / "r.json"),
+        "--tokenizer",
+        str(tmp_path / "nope"),
+    ]
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 2, run.output
+    assert "Invalid value" in run.output and "--tokenizer" in run.output

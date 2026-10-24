@@ -98,6 +98,11 @@ def analyze(
 ) -> AnalysisResult:
     config = config or AnalysisConfig()
     renderer = renderer or Renderer(config.tokenizer_id)
+    if renderer.tokenizer_id != config.tokenizer_id:
+        raise ValueError(
+            f"renderer uses tokenizer {renderer.tokenizer_id!r} but the config says "
+            f"{config.tokenizer_id!r}; the saved config must name the tokenizer that ran"
+        )
     analyzed = simulate(records, config, renderer)
 
     by_template: dict[str, list[AnalyzedRequest]] = defaultdict(list)

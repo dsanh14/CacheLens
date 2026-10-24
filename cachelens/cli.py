@@ -1,5 +1,6 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -86,25 +87,47 @@ def synth(
 
 @app.command()
 def analyze(
-    trace: Annotated[Path, typer.Argument(help="Contract-1 JSONL request log.")],
+    trace: Annotated[
+        Path,
+        typer.Argument(
+            help="Contract-1 JSONL request log.", exists=True, dir_okay=False, readable=True
+        ),
+    ],
     output: Annotated[Path, typer.Option("--output", "-o", help="AnalysisResult JSON.")],
     tokenizer: Annotated[
         str, typer.Option(help="HF tokenizer id or path; must match the serving model.")
     ] = DEFAULT_TOKENIZER_ID,
-    block_size: Annotated[int, typer.Option(help="Use the replay engine's block size.")] = 16,
+    block_size: Annotated[
+        int, typer.Option(min=1, help="Use the replay engine's block size.")
+    ] = 16,
     capacity_blocks: Annotated[
-        int | None, typer.Option(help="Simulated cache capacity in blocks (default unbounded).")
+        int | None,
+        typer.Option(min=1, help="Simulated cache capacity in blocks (default unbounded)."),
     ] = None,
 ) -> None:
     """Simulate prefix caching over a request log and write an AnalysisResult."""
     from cachelens.analyze import AnalysisConfig
     from cachelens.analyze import analyze as run_analysis
     from cachelens.records import read_jsonl
+    from cachelens.render import Renderer
 
+    # Cheap checks first, so a bad option fails before the tokenizer loads.
+    if output.exists() and os.path.samefile(output, trace):
+        raise typer.BadParameter("refusing to overwrite the input log", param_hint="'--output'")
+    try:
+        records = read_jsonl(trace)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
+    try:
+        renderer = Renderer(tokenizer)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(
+            f"can't load tokenizer {tokenizer!r}: {exc}", param_hint="'--tokenizer'"
+        ) from None
     config = AnalysisConfig(
         tokenizer_id=tokenizer, block_size=block_size, capacity_blocks=capacity_blocks
     )
-    res = run_analysis(read_jsonl(trace), config)
+    res = run_analysis(records, config, renderer)
     output.write_text(res.model_dump_json(indent=2) + "\n")
     typer.echo(_summary(res))
     typer.echo(f"wrote {output}")

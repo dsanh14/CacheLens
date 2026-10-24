@@ -20,6 +20,7 @@ the same boilerplate are merged; a template whose head and tail both vary is spl
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -37,10 +38,28 @@ class TemplateAssignment:
 
 
 def _system_text(record: RequestRecord) -> str:
+    """The system message as text; empty only when there is no system message.
+
+    String content is used as is. For content blocks, text blocks contribute their
+    text and any other block its JSON, so two different prompts never collapse to
+    the same (empty) key.
+    """
     first = record.messages[0] if record.messages else {}
-    if first.get("role") in ("system", "developer") and isinstance(first.get("content"), str):
-        return first["content"]
-    return ""
+    if first.get("role") not in ("system", "developer"):
+        return ""
+    content = first.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            block["text"]
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+            else json.dumps(block, ensure_ascii=False)
+            for block in content
+        )
+    return json.dumps(content, ensure_ascii=False)
 
 
 def _tool_names(record: RequestRecord) -> tuple[str, ...]:

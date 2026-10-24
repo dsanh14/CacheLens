@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import pytest
 
-from cachelens.grouping import assign_templates
+from cachelens.grouping import _system_text, assign_templates
 from cachelens.records import RequestRecord
 from cachelens.synth import SynthConfig, generate
 from cachelens.volatile import find_volatile, mask_volatile
@@ -73,3 +73,26 @@ def test_inferred_groups_match_synthetic_templates(seed):
     inferred = [g.template_id for g in assign_templates(trace.records)]
     truth = [label.template_id for label in trace.labels]
     assert partition(inferred) == partition(truth)
+
+
+def blocks(text):
+    return [{"type": "text", "text": text}]
+
+
+def test_system_prompts_written_as_content_blocks_group_by_their_text():
+    a = record(0, blocks("You are a billing assistant. Be brief."))
+    b = record(1, blocks("You are a billing assistant. Be brief."))
+    c = record(2, blocks("Completely different travel instructions here."))
+    d = record(3, [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}])
+    e = record(4, [{"type": "image_url", "image_url": {"url": "https://example.com/b.png"}}])
+    ga, gb, gc, gd, ge = assign_templates([a, b, c, d, e])
+    assert ga.template_id == gb.template_id
+    assert gc.template_id != ga.template_id  # different text, not one "empty" template
+    assert gd.template_id != ge.template_id  # non-text blocks don't collapse either
+
+
+def test_system_text_without_a_system_message_or_with_odd_content():
+    no_system = RequestRecord("r", None, "vllm", "m", [{"role": "user", "content": "hi"}])
+    odd = RequestRecord("r", None, "vllm", "m", [{"role": "system", "content": {"k": "v"}}])
+    assert _system_text(no_system) == ""
+    assert _system_text(odd) == '{"k": "v"}'

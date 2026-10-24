@@ -33,6 +33,42 @@ uv run cachelens --version
 
 Requires Python 3.11 or newer. Development is pinned to 3.12 (`.python-version`) and runs through [uv](https://docs.astral.sh/uv/).
 
+## Usage
+
+Generate a synthetic trace, then analyze it:
+
+```sh
+uv run cachelens synth -o trace.jsonl -n 200 -t 5 --seed 7
+uv run cachelens analyze trace.jsonl -o result.json
+```
+
+`synth` writes a fake app's request log plus a `trace.labels.jsonl` sidecar recording which fault was injected into each template. `analyze` writes the full `AnalysisResult` to `result.json` and prints a per-template summary:
+
+```text
+Prefix reuse (simulated, vLLM rules)
+template  requests  hit rate  cached-token share
+tmpl-03   37        97%       3.4%
+tmpl-04   37        97%       6.4%
+tmpl-02   42        98%       55.5%
+tmpl-00   39        97%       89.5%
+tmpl-01   45        98%       94.3%
+ALL       200       98%       46.1%
+```
+
+In this trace, `tmpl-03` has a timestamp near the top of its system prompt (`dynamic_field`), `tmpl-04` puts retrieved documents before its instructions (`retrieval_placement`), `tmpl-02` shuffles its tools (`schema_ordering`), `tmpl-00` rotates prompt versions (`template_variant`), and `tmpl-01` is clean.
+
+**Watch cached-token share, not hit rate.** A request counts as a hit when any block is cached, and nearly every request shares at least the chat template's opening block. So hit rate stays near 100% even when almost nothing useful is reused.
+
+Options for `analyze`:
+
+- `--tokenizer`: a Hugging Face tokenizer id or local path. It must match the serving model. The default is `Qwen/Qwen2.5-0.5B-Instruct`.
+- `--block-size`: set this to the engine's block size. The default is 16, vLLM's default.
+- `--capacity-blocks`: simulate a bounded cache with LRU eviction. The default is unbounded.
+
+The first run downloads the tokenizer (not the model) from Hugging Face. After that it's cached, and `HF_HUB_OFFLINE=1` works.
+
+To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md). The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
+
 ## Development
 
 ```sh

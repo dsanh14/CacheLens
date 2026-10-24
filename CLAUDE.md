@@ -30,6 +30,8 @@ uv run cachelens --help                   # the CLI (Typer app in cachelens/cli.
 
 Before saying anything is done, run ruff and the relevant tests.
 
+On this macOS machine, `uv sync` can leave the venv's `.pth` files flagged hidden, and Python then skips them, so `import cachelens` fails outside pytest (pytest sets `pythonpath = ["."]`). Workarounds: `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`, or run from the repo root with `PYTHONPATH=.` / `uv run python -m cachelens`.
+
 ## Ownership
 
 The current split is in `docs/ROLES.md`, and it may change. Don't edit modules owned by the other person. If you need something changed there, write a request in `docs/requests/<short-name>.md` (what, why, proposed interface) and tell the user.

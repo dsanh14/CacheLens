@@ -1,5 +1,6 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -7,6 +8,7 @@ import typer
 
 import cachelens
 from cachelens import result
+from cachelens.render import DEFAULT_TOKENIZER_ID
 
 app = typer.Typer(no_args_is_help=True, help=__doc__)
 
@@ -81,3 +83,64 @@ def synth(
         raise typer.BadParameter(str(exc)) from None
     labels = synth_mod.write_trace(synth_mod.generate(config), output)
     typer.echo(f"wrote {requests} requests to {output} and labels to {labels}")
+
+
+@app.command()
+def analyze(
+    trace: Annotated[
+        Path,
+        typer.Argument(
+            help="Contract-1 JSONL request log.", exists=True, dir_okay=False, readable=True
+        ),
+    ],
+    output: Annotated[Path, typer.Option("--output", "-o", help="AnalysisResult JSON.")],
+    tokenizer: Annotated[
+        str, typer.Option(help="HF tokenizer id or path; must match the serving model.")
+    ] = DEFAULT_TOKENIZER_ID,
+    block_size: Annotated[
+        int, typer.Option(min=1, help="Use the replay engine's block size.")
+    ] = 16,
+    capacity_blocks: Annotated[
+        int | None,
+        typer.Option(min=1, help="Simulated cache capacity in blocks (default unbounded)."),
+    ] = None,
+) -> None:
+    """Simulate prefix caching over a request log and write an AnalysisResult."""
+    from cachelens.analyze import AnalysisConfig
+    from cachelens.analyze import analyze as run_analysis
+    from cachelens.records import read_jsonl
+    from cachelens.render import Renderer
+
+    # Cheap checks first, so a bad option fails before the tokenizer loads.
+    if output.exists() and os.path.samefile(output, trace):
+        raise typer.BadParameter("refusing to overwrite the input log", param_hint="'--output'")
+    try:
+        records = read_jsonl(trace)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
+    try:
+        renderer = Renderer(tokenizer)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(
+            f"can't load tokenizer {tokenizer!r}: {exc}", param_hint="'--tokenizer'"
+        ) from None
+    config = AnalysisConfig(
+        tokenizer_id=tokenizer, block_size=block_size, capacity_blocks=capacity_blocks
+    )
+    res = run_analysis(records, config, renderer)
+    output.write_text(res.model_dump_json(indent=2) + "\n")
+    typer.echo(_summary(res))
+    typer.echo(f"wrote {output}")
+
+
+def _summary(res: result.AnalysisResult) -> str:
+    rows = [("template", "requests", "hit rate", "cached-token share")]
+    for t in sorted(res.templates, key=lambda t: t.stats.cached_token_share):
+        s = t.stats
+        rows.append((t.template_id, str(s.request_count), f"{s.hit_rate:.0%}",
+                     f"{s.cached_token_share:.1%}"))  # fmt: skip
+    o = res.overall
+    rows.append(("ALL", str(o.request_count), f"{o.hit_rate:.0%}", f"{o.cached_token_share:.1%}"))
+    widths = [max(len(r[c]) for r in rows) for c in range(4)]
+    lines = ["  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)) for r in rows]
+    return "Prefix reuse (simulated, vLLM rules)\n" + "\n".join(lines)

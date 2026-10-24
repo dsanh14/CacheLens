@@ -126,6 +126,35 @@ def test_token_at_char_picks_the_earliest_token_starting_there(renderer):
     assert rendered.token_at_char(char) == starting_there[0]
 
 
+def test_tool_json_quoted_in_an_earlier_message_is_not_mistaken_for_the_tool(renderer):
+    quoted = json.dumps(TOOLS[0])
+    record = make_record(
+        [{"role": "system", "content": f"Schema: {quoted}"}, {"role": "user", "content": "Go."}],
+        tools=TOOLS,
+    )
+    rendered = renderer.render(record)
+    system = next(s for s in rendered.segments if s.kind == "message" and s.index == 0)
+    tool = next(s for s in rendered.segments if s.kind == "tool" and s.index == 0)
+    assert rendered.text[system.char_start : system.char_end] == f"Schema: {quoted}"
+    assert rendered.text[tool.char_start : tool.char_end] == quoted
+    assert tool.char_start == rendered.text.index("<tools>\n") + len("<tools>\n")
+
+
+def test_tools_after_a_misaligned_message_are_unmapped(renderer):
+    # The template trims the system message, which precedes the tools; positions
+    # after it are uncertain, so the tools are unmapped rather than guessed.
+    trimming = Renderer(TINY_TOKENIZER)
+    trimming.tokenizer.chat_template = renderer.tokenizer.chat_template.replace(
+        "{{- messages[0].content }}", "{{- messages[0].content | trim }}"
+    )
+    record = make_record(
+        [{"role": "system", "content": "  padded  "}, {"role": "user", "content": "Hi"}],
+        tools=TOOLS,
+    )
+    rendered = trimming.render(record)
+    assert [s.mapped for s in rendered.segments] == [False, False, False, False]
+
+
 def test_unlocatable_content_is_marked_unmapped(renderer):
     tok = renderer.tokenizer
     trimming = Renderer(TINY_TOKENIZER)

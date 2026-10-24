@@ -126,7 +126,7 @@ def locate_segments(
     tools: Sequence[dict[str, Any]] | None,
     skeleton: str | None = None,
 ) -> tuple[Segment, ...]:
-    """Place each message's content, then find each tool's JSON in order.
+    """Place each message's content and each tool's JSON in ``text``.
 
     ``skeleton`` is the same chat template rendered over ``skeleton_messages``. The
     text between placeholders is template scaffolding, so walking ``text`` against
@@ -134,12 +134,19 @@ def locate_segments(
     match a role header (content ``"user"``) or earlier tool JSON. If a message
     doesn't line up (the template transformed its content, dropped it, or branched
     on it), that message and every later one are unmapped: positions after it are
-    no longer certain. Without a skeleton, messages are unmapped.
+    no longer certain.
 
-    Tools are searched as ``json.dumps(tool, ensure_ascii=False)``, which is what
-    the ``tojson`` filter in Hugging Face chat templates emits.
+    Tools are part of the scaffolding, so their JSON (``json.dumps(tool,
+    ensure_ascii=False)``, what the ``tojson`` filter in Hugging Face chat templates
+    emits) is searched for in order in the skeleton, where message contents are
+    placeholders and can't produce a false match. A match maps back to ``text``
+    only inside a stretch of scaffolding verified identical in both renders;
+    otherwise the tool is unmapped. Without a skeleton, everything is unmapped.
     """
     segments: list[Segment] = []
+    # Verified scaffolding: (skeleton start, skeleton end, text start) of stretches
+    # that are character-for-character identical in the skeleton and in ``text``.
+    verified: list[tuple[int, int, int]] = []
     aligned = skeleton is not None
     pos = skel_pos = 0  # matching positions in text and skeleton
     for i, message in enumerate(messages):
@@ -148,25 +155,36 @@ def locate_segments(
         if not aligned or not isinstance(content, str):
             segments.append(Segment("message", i, role, None, None))
             continue
-        marker = skeleton.find(content_placeholder(i), skel_pos)
+        placeholder = content_placeholder(i)
+        marker = skeleton.find(placeholder, skel_pos)
         scaffold = skeleton[skel_pos:marker]
+        if marker < 0 or not text.startswith(scaffold, pos):
+            aligned = False
+            segments.append(Segment("message", i, role, None, None))
+            continue
+        verified.append((skel_pos, marker, pos))
         start = pos + len(scaffold)
-        if marker < 0 or not text.startswith(scaffold, pos) or not text.startswith(content, start):
+        if not text.startswith(content, start):
             aligned = False
             segments.append(Segment("message", i, role, None, None))
             continue
         pos = start + len(content)
-        skel_pos = marker + len(content_placeholder(i))
+        skel_pos = marker + len(placeholder)
         segments.append(Segment("message", i, role, start, pos))
+    if aligned and text[pos:] == skeleton[skel_pos:]:
+        verified.append((skel_pos, len(skeleton), pos))
+
     cursor = 0
     for i, tool in enumerate(tools or ()):
         dumped = json.dumps(tool, ensure_ascii=False)
-        pos = text.find(dumped, cursor)
-        if pos < 0:
+        found = skeleton.find(dumped, cursor) if skeleton is not None else -1
+        stretch = next((v for v in verified if v[0] <= found and found + len(dumped) <= v[1]), None)
+        if found < 0 or stretch is None:
             segments.append(Segment("tool", i, None, None, None))
             continue
-        cursor = pos + len(dumped)
-        segments.append(Segment("tool", i, None, pos, cursor))
+        cursor = found + len(dumped)
+        tool_start = stretch[2] + (found - stretch[0])
+        segments.append(Segment("tool", i, None, tool_start, tool_start + len(dumped)))
     return tuple(segments)
 
 

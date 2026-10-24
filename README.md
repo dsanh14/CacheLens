@@ -42,7 +42,7 @@ uv run pytest --cov                                    # with coverage
 uv run ruff check . && uv run ruff format --check .    # lint and format check
 ```
 
-Tests run offline: they use a small local tokenizer fixture and never call the network or a model.
+Tests run offline and never call the network or a model.
 
 On macOS, `uv sync` can mark the venv's `.pth` files hidden. Python then skips them, and `import cachelens` fails outside pytest. Fix it with `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`, or run `uv run python -m cachelens` from the repo root.
 

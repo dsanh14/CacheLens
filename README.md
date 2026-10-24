@@ -81,6 +81,14 @@ uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.jso
 
 The fetch is about 52 MB and needs network access. The converted log is about 250 MB, and the analysis takes about 80 s and 8 GB of memory. Fetched and converted files go under `data/`, which git ignores. Results and caveats are in [`docs/eval/real-log.md`](docs/eval/real-log.md).
 
+## Evaluation
+
+- **Miss classifier:** [`docs/eval/classifier.md`](docs/eval/classifier.md) reports per-class precision, recall and F1, plus confusion matrices, on held-out synthetic seeds. Regenerate it with `uv run python -m cachelens.eval.classifier --out docs/eval/classifier.md`.
+- **Real log:** [`docs/eval/real-log.md`](docs/eval/real-log.md) runs 100 SWE-smith agent trajectories (3,046 requests) end to end.
+- **Speed:** [`docs/eval/benchmark.md`](docs/eval/benchmark.md) shows 10,000 synthetic requests (7.7M prompt tokens) analyzed in about 10 s on an Apple Silicon laptop, after the tokenizer loads.
+
+**Read the classifier numbers with care.** The classifier scores 1.000 on every synthetic class. That reflects a limitation of the benchmark, not real-world accuracy: each synthetic template carries exactly one clean fault, which is the case the rules were designed for. Inferred template groups also match the synthetic templates exactly, but that's circular, because the same person designed both. The real log is the first non-circular check, and grouping held up there. [`docs/specs/known-limits.md`](docs/specs/known-limits.md) explains both limits and what will replace them: a harder generator and a hand-labeled real log.
+
 ## Development
 
 ```sh

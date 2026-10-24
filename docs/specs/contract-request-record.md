@@ -20,3 +20,5 @@ One JSON object per line; blank lines are skipped.
 | `template_id` | string or null | no | When null, the analysis infers a template group. |
 
 Unknown fields are rejected, so a typo or a new field fails loudly instead of being ignored.
+
+Values must have the types in the table; null is allowed for optional fields (a null `params` becomes `{}`). A wrong type, or a line that isn't a JSON object, is rejected, and `read_jsonl` names the file and line.

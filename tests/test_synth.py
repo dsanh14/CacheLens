@@ -1,4 +1,5 @@
 import json
+import random
 from collections import defaultdict
 
 import pytest
@@ -7,6 +8,7 @@ from cachelens.records import read_jsonl
 from cachelens.synth import (
     FAULTS,
     SynthConfig,
+    _make_template,
     _replacement,
     generate,
     parse_mix,
@@ -180,3 +182,12 @@ def test_variant_replacement_retries_until_the_sentence_differs():
             return next(self.draws)
 
     assert _replacement(ScriptedRng(), "Same same.") == "Other words."
+
+
+def test_variant_prompts_are_distinct_even_with_one_word_instructions():
+    # With one-word bodies, two replacements can draw the same word; every variant
+    # label must still point at a different prompt.
+    config = SynthConfig(instruction_words=(1, 1))
+    for seed in range(3000):  # 1-word collisions happen ~1 in 200 seeds (first at 360)
+        template = _make_template(0, "template_variant", "Atlas", config, random.Random(seed))
+        assert len(set(template.instructions)) == len(template.instructions), seed

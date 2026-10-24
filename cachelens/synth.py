@@ -209,10 +209,14 @@ def _make_template(index: int, fault: str, name: str, config: SynthConfig, rng: 
     instructions = [" ".join(sentences) + f"\nAlways sign off as {name}."]
     if fault == "template_variant":
         for _ in range(rng.choice([1, 2])):
-            variant = list(sentences)
-            k = rng.randrange(max(1, len(sentences) // 2))
-            variant[k] = _replacement(rng, sentences[k])
-            instructions.append(" ".join(variant) + f"\nAlways sign off as {name}.")
+            while True:  # every variant label must point at a different prompt
+                variant = list(sentences)
+                k = rng.randrange(max(1, len(sentences) // 2))
+                variant[k] = _replacement(rng, sentences[k])
+                prompt = " ".join(variant) + f"\nAlways sign off as {name}."
+                if prompt not in instructions:
+                    break
+            instructions.append(prompt)
     documents = []
     if fault == "retrieval_placement":
         for d in range(30):

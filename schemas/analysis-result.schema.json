@@ -1,0 +1,568 @@
+{
+  "$defs": {
+    "CacheStats": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "enum": [
+            "simulated",
+            "measured",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "request_count": {
+          "minimum": 0,
+          "title": "Request Count",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "cached_tokens": {
+          "minimum": 0,
+          "title": "Cached Tokens",
+          "type": "integer"
+        },
+        "hit_count": {
+          "description": "Requests with cached_tokens > 0.",
+          "minimum": 0,
+          "title": "Hit Count",
+          "type": "integer"
+        },
+        "hit_rate": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Hit Rate",
+          "type": "number"
+        },
+        "cached_token_share": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Cached Token Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "provenance",
+        "request_count",
+        "prompt_tokens",
+        "cached_tokens",
+        "hit_count",
+        "hit_rate",
+        "cached_token_share"
+      ],
+      "title": "CacheStats",
+      "type": "object"
+    },
+    "CauseSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "enum": [
+            "simulated",
+            "measured",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "schema_ordering",
+            "dynamic_field",
+            "retrieval_placement",
+            "template_variant",
+            "cold_start",
+            "below_block",
+            "evicted",
+            "unknown"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "miss_count": {
+          "title": "Miss Count",
+          "type": "integer"
+        },
+        "tokens_lost": {
+          "title": "Tokens Lost",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provenance",
+        "label",
+        "miss_count",
+        "tokens_lost"
+      ],
+      "title": "CauseSummary",
+      "type": "object"
+    },
+    "Divergence": {
+      "additionalProperties": false,
+      "description": "Where a request's prompt first differs from its closest prior request.",
+      "properties": {
+        "reference_request_id": {
+          "title": "Reference Request Id",
+          "type": "string"
+        },
+        "token_index": {
+          "title": "Token Index",
+          "type": "integer"
+        },
+        "char_index": {
+          "description": "Offset in the rendered prompt text.",
+          "title": "Char Index",
+          "type": "integer"
+        },
+        "segment_kind": {
+          "enum": [
+            "message",
+            "tool",
+            "template"
+          ],
+          "title": "Segment Kind",
+          "type": "string"
+        },
+        "message_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Message Index"
+        },
+        "tool_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Index"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Role"
+        },
+        "in_tool_schema": {
+          "title": "In Tool Schema",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "reference_request_id",
+        "token_index",
+        "char_index",
+        "segment_kind",
+        "message_index",
+        "tool_index",
+        "role",
+        "in_tool_schema"
+      ],
+      "title": "Divergence",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "description": "Identifier of the classifier rule that fired.",
+          "title": "Rule",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "spans": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceSpan"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "facts": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "default": {},
+          "title": "Facts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rule",
+        "detail"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "char_start": {
+          "title": "Char Start",
+          "type": "integer"
+        },
+        "char_end": {
+          "title": "Char End",
+          "type": "integer"
+        },
+        "excerpt": {
+          "description": "The span's text, truncated for display.",
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "char_start",
+        "char_end",
+        "excerpt"
+      ],
+      "title": "EvidenceSpan",
+      "type": "object"
+    },
+    "Miss": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "enum": [
+            "simulated",
+            "measured",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "cached_tokens": {
+          "title": "Cached Tokens",
+          "type": "integer"
+        },
+        "reusable_prefix_tokens": {
+          "title": "Reusable Prefix Tokens",
+          "type": "integer"
+        },
+        "tokens_lost": {
+          "description": "reusable_prefix_tokens - cached_tokens.",
+          "title": "Tokens Lost",
+          "type": "integer"
+        },
+        "divergence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Divergence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when there is no prior request."
+        },
+        "cause": {
+          "$ref": "#/$defs/MissCause"
+        }
+      },
+      "required": [
+        "provenance",
+        "request_id",
+        "template_id",
+        "cached_tokens",
+        "reusable_prefix_tokens",
+        "tokens_lost",
+        "divergence",
+        "cause"
+      ],
+      "title": "Miss",
+      "type": "object"
+    },
+    "MissCause": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "enum": [
+            "schema_ordering",
+            "dynamic_field",
+            "retrieval_placement",
+            "template_variant",
+            "cold_start",
+            "below_block",
+            "evicted",
+            "unknown"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        }
+      },
+      "required": [
+        "label",
+        "evidence"
+      ],
+      "title": "MissCause",
+      "type": "object"
+    },
+    "RequestOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "enum": [
+            "simulated",
+            "measured",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "order": {
+          "description": "Position in processing order (timestamp, else file order).",
+          "title": "Order",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "cached_tokens": {
+          "title": "Cached Tokens",
+          "type": "integer"
+        },
+        "hit": {
+          "title": "Hit",
+          "type": "boolean"
+        },
+        "reusable_prefix_tokens": {
+          "description": "Full-block tokens before the final user turn: the most this request could reuse if everything before its last message was already cached.",
+          "title": "Reusable Prefix Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provenance",
+        "request_id",
+        "template_id",
+        "order",
+        "prompt_tokens",
+        "cached_tokens",
+        "hit",
+        "reusable_prefix_tokens"
+      ],
+      "title": "RequestOutcome",
+      "type": "object"
+    },
+    "RunMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "cachelens_version": {
+          "title": "Cachelens Version",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "0.1.0",
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tokenizer_id": {
+          "title": "Tokenizer Id",
+          "type": "string"
+        },
+        "chat_template_hash": {
+          "title": "Chat Template Hash",
+          "type": "string"
+        },
+        "rule_set": {
+          "title": "Rule Set",
+          "type": "string"
+        },
+        "block_size": {
+          "exclusiveMinimum": 0,
+          "title": "Block Size",
+          "type": "integer"
+        },
+        "cache_capacity_blocks": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None means unbounded.",
+          "title": "Cache Capacity Blocks"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "request_count": {
+          "title": "Request Count",
+          "type": "integer"
+        },
+        "unmapped_segment_rate": {
+          "description": "Share of message/tool segments that could not be located in the rendered prompt. Their tokens are attributed to 'template'.",
+          "title": "Unmapped Segment Rate",
+          "type": "number"
+        },
+        "provenance": {
+          "description": "Which kinds of numbers this result holds.",
+          "items": {
+            "enum": [
+              "simulated",
+              "measured",
+              "estimated"
+            ],
+            "type": "string"
+          },
+          "title": "Provenance",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cachelens_version",
+        "tokenizer_id",
+        "chat_template_hash",
+        "rule_set",
+        "block_size",
+        "cache_capacity_blocks",
+        "config",
+        "request_count",
+        "unmapped_segment_rate",
+        "provenance"
+      ],
+      "title": "RunMetadata",
+      "type": "object"
+    },
+    "TemplateSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "template_id_source": {
+          "enum": [
+            "provided",
+            "inferred"
+          ],
+          "title": "Template Id Source",
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/CacheStats"
+        },
+        "top_causes": {
+          "description": "Ranked by tokens_lost, descending.",
+          "items": {
+            "$ref": "#/$defs/CauseSummary"
+          },
+          "title": "Top Causes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "template_id",
+        "template_id_source",
+        "stats",
+        "top_causes"
+      ],
+      "title": "TemplateSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "metadata": {
+      "$ref": "#/$defs/RunMetadata"
+    },
+    "overall": {
+      "$ref": "#/$defs/CacheStats"
+    },
+    "templates": {
+      "items": {
+        "$ref": "#/$defs/TemplateSummary"
+      },
+      "title": "Templates",
+      "type": "array"
+    },
+    "requests": {
+      "items": {
+        "$ref": "#/$defs/RequestOutcome"
+      },
+      "title": "Requests",
+      "type": "array"
+    },
+    "misses": {
+      "items": {
+        "$ref": "#/$defs/Miss"
+      },
+      "title": "Misses",
+      "type": "array"
+    }
+  },
+  "required": [
+    "metadata",
+    "overall",
+    "templates",
+    "requests",
+    "misses"
+  ],
+  "title": "AnalysisResult",
+  "type": "object",
+  "$id": "https://github.com/dsanh14/CacheLens/schemas/analysis-result/0.1.0"
+}

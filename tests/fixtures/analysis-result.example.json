@@ -1,0 +1,107 @@
+{
+  "metadata": {
+    "cachelens_version": "0.0.1",
+    "schema_version": "0.1.0",
+    "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "chat_template_hash": "sha256:0f3c",
+    "rule_set": "vllm",
+    "block_size": 16,
+    "cache_capacity_blocks": null,
+    "config": {"divergence_window": 16},
+    "request_count": 2,
+    "unmapped_segment_rate": 0.0,
+    "provenance": ["simulated"]
+  },
+  "overall": {
+    "provenance": "simulated",
+    "request_count": 2,
+    "prompt_tokens": 200,
+    "cached_tokens": 16,
+    "hit_count": 1,
+    "hit_rate": 0.5,
+    "cached_token_share": 0.08
+  },
+  "templates": [
+    {
+      "template_id": "support-bot",
+      "template_id_source": "provided",
+      "stats": {
+        "provenance": "simulated",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 16,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.08
+      },
+      "top_causes": [
+        {"provenance": "simulated", "label": "cold_start", "miss_count": 1, "tokens_lost": 80},
+        {"provenance": "simulated", "label": "dynamic_field", "miss_count": 1, "tokens_lost": 64}
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "provenance": "simulated",
+      "request_id": "r1",
+      "template_id": "support-bot",
+      "order": 0,
+      "prompt_tokens": 100,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 80
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "r2",
+      "template_id": "support-bot",
+      "order": 1,
+      "prompt_tokens": 100,
+      "cached_tokens": 16,
+      "hit": true,
+      "reusable_prefix_tokens": 80
+    }
+  ],
+  "misses": [
+    {
+      "provenance": "simulated",
+      "request_id": "r1",
+      "template_id": "support-bot",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 80,
+      "tokens_lost": 80,
+      "divergence": null,
+      "cause": {
+        "label": "cold_start",
+        "evidence": {"rule": "cold_start.no_prior_request", "detail": "First request in this template group.", "spans": [], "facts": {}}
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "r2",
+      "template_id": "support-bot",
+      "cached_tokens": 16,
+      "reusable_prefix_tokens": 80,
+      "tokens_lost": 64,
+      "divergence": {
+        "reference_request_id": "r1",
+        "token_index": 21,
+        "char_index": 52,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The divergent line matches the iso_timestamp pattern.",
+          "spans": [{"request_id": "r2", "char_start": 45, "char_end": 65, "excerpt": "2026-10-24T10:31:07Z"}],
+          "facts": {"pattern": "iso_timestamp", "varying_chars": 20}
+        }
+      }
+    }
+  ]
+}

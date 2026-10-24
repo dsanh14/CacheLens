@@ -9,9 +9,10 @@ add_generation_prompt=True)``, then tokenize the text without adding special
 tokens (https://huggingface.co/docs/transformers/main/en/chat_templating).
 
 The offset map ties each token back to the message or tool schema it came from.
-Message contents and tool JSON are located in the rendered text in order; a
-segment that can't be found verbatim is marked unmapped rather than guessed, and
-its tokens are attributed to template scaffolding.
+Each message is pinned to its own slot in the template (see ``locate_segments``),
+and tool JSON is located in order; a segment that can't be placed with certainty
+is marked unmapped rather than guessed, and its tokens are attributed to template
+scaffolding.
 """
 
 from __future__ import annotations
@@ -69,10 +70,16 @@ class RenderedPrompt:
         return sum(not s.mapped for s in self.segments)
 
     def token_at_char(self, char: int) -> int:
-        """Index of the token whose span contains ``char`` (len(tokens) past the end)."""
+        """Index of the first token covering ``char`` (len(tokens) past the end).
+
+        Byte-level tokenizers can split one character into several tokens that all
+        start at the same char; the earliest of them is the one that covers it.
+        """
         if char >= len(self.text):
             return len(self.token_ids)
-        return bisect.bisect_right(self._token_starts, char) - 1
+        starts = self._token_starts
+        i = bisect.bisect_left(starts, char)
+        return i if i < len(starts) and starts[i] == char else i - 1
 
     @functools.cached_property
     def _token_starts(self) -> list[int]:
@@ -100,25 +107,57 @@ class RenderedPrompt:
         return self.token_at_char(messages[-1].char_start)
 
 
+def content_placeholder(index: int) -> str:
+    """Stands in for message ``index``'s content when rendering the skeleton."""
+    return f"\ue000cachelens-message-{index}\ue001"
+
+
+def skeleton_messages(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``messages`` with each string content replaced by its placeholder."""
+    return [
+        {**m, "content": content_placeholder(i)} if isinstance(m.get("content"), str) else m
+        for i, m in enumerate(messages)
+    ]
+
+
 def locate_segments(
-    text: str, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]] | None
+    text: str,
+    messages: Sequence[dict[str, Any]],
+    tools: Sequence[dict[str, Any]] | None,
+    skeleton: str | None = None,
 ) -> tuple[Segment, ...]:
-    """Find each message's content, then each tool's JSON, in order of appearance.
+    """Place each message's content, then find each tool's JSON in order.
+
+    ``skeleton`` is the same chat template rendered over ``skeleton_messages``. The
+    text between placeholders is template scaffolding, so walking ``text`` against
+    it pins each message to its own slot. A plain substring search could instead
+    match a role header (content ``"user"``) or earlier tool JSON. If a message
+    doesn't line up (the template transformed its content, dropped it, or branched
+    on it), that message and every later one are unmapped: positions after it are
+    no longer certain. Without a skeleton, messages are unmapped.
 
     Tools are searched as ``json.dumps(tool, ensure_ascii=False)``, which is what
     the ``tojson`` filter in Hugging Face chat templates emits.
     """
     segments: list[Segment] = []
-    cursor = 0
+    aligned = skeleton is not None
+    pos = skel_pos = 0  # matching positions in text and skeleton
     for i, message in enumerate(messages):
         content = message.get("content")
         role = message.get("role")
-        pos = text.find(content, cursor) if isinstance(content, str) else -1
-        if pos < 0:
+        if not aligned or not isinstance(content, str):
             segments.append(Segment("message", i, role, None, None))
             continue
-        cursor = pos + len(content)
-        segments.append(Segment("message", i, role, pos, cursor))
+        marker = skeleton.find(content_placeholder(i), skel_pos)
+        scaffold = skeleton[skel_pos:marker]
+        start = pos + len(scaffold)
+        if marker < 0 or not text.startswith(scaffold, pos) or not text.startswith(content, start):
+            aligned = False
+            segments.append(Segment("message", i, role, None, None))
+            continue
+        pos = start + len(content)
+        skel_pos = marker + len(content_placeholder(i))
+        segments.append(Segment("message", i, role, start, pos))
     cursor = 0
     for i, tool in enumerate(tools or ()):
         dumped = json.dumps(tool, ensure_ascii=False)
@@ -156,13 +195,16 @@ class Renderer:
         template = self.tokenizer.chat_template or ""
         return "sha256:" + hashlib.sha256(template.encode("utf-8")).hexdigest()
 
-    def render(self, record: RequestRecord) -> RenderedPrompt:
-        text = self.tokenizer.apply_chat_template(
-            record.messages,
-            tools=record.tools,
-            tokenize=False,
-            add_generation_prompt=True,
+    def _apply_template(
+        self, messages: Sequence[dict[str, Any]], tools: list[dict[str, Any]] | None
+    ) -> str:
+        return self.tokenizer.apply_chat_template(
+            messages, tools=tools, tokenize=False, add_generation_prompt=True
         )
+
+    def render(self, record: RequestRecord) -> RenderedPrompt:
+        text = self._apply_template(record.messages, record.tools)
+        skeleton = self._apply_template(skeleton_messages(record.messages), record.tools)
         encoded = self.tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
         token_ids = tuple(encoded["input_ids"])
         return RenderedPrompt(
@@ -171,5 +213,5 @@ class Renderer:
             token_spans=_contiguous_spans(encoded["offset_mapping"], len(text))
             if token_ids
             else (),
-            segments=locate_segments(text, record.messages, record.tools),
+            segments=locate_segments(text, record.messages, record.tools, skeleton),
         )

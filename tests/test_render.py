@@ -1,6 +1,7 @@
 import itertools
 import json
 
+import pytest
 from conftest import TINY_TOKENIZER
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -88,6 +89,41 @@ def test_final_message_start_points_at_last_message(renderer):
     start = rendered.final_message_token_start
     char = rendered.token_spans[start][0]
     assert rendered.text[char:].startswith("Find the café hours.")
+
+
+USER_HEADER = "<|im_start|>user\n"
+
+
+@pytest.mark.parametrize(
+    "messages, tools",
+    [
+        # Content that also appears in the role header.
+        ([{"role": "user", "content": "user"}], None),
+        # Content that also appears earlier, inside the tool JSON.
+        ([{"role": "system", "content": "S."}, {"role": "user", "content": "search"}], TOOLS),
+        # A first character the byte-level tokenizer splits into two tokens.
+        ([{"role": "user", "content": "é is first"}], None),
+    ],
+    ids=["matches-role-header", "matches-tool-json", "multibyte-first-char"],
+)
+def test_final_message_is_located_in_its_own_slot(renderer, messages, tools):
+    rendered = renderer.render(make_record(messages, tools=tools))
+    content = messages[-1]["content"]
+    seg = [s for s in rendered.segments if s.kind == "message"][-1]
+    assert seg.char_start == rendered.text.rindex(USER_HEADER) + len(USER_HEADER)
+    assert rendered.text[seg.char_start : seg.char_end] == content
+    start = rendered.final_message_token_start
+    decode = renderer.tokenizer.decode
+    assert decode(rendered.token_ids[:start]).endswith(USER_HEADER)
+    assert decode(rendered.token_ids[start:]).startswith(content)
+
+
+def test_token_at_char_picks_the_earliest_token_starting_there(renderer):
+    rendered = renderer.render(make_record([{"role": "user", "content": "é"}]))
+    char = rendered.text.index("é")
+    starting_there = [i for i, (s, _) in enumerate(rendered.token_spans) if s == char]
+    assert len(starting_there) == 2  # the fixture splits é into two byte tokens
+    assert rendered.token_at_char(char) == starting_there[0]
 
 
 def test_unlocatable_content_is_marked_unmapped(renderer):

@@ -1,22 +1,27 @@
 """The analysis pipeline: records in, ``AnalysisResult`` out.
 
-order → render → group → simulate → per-request and per-template stats.
-Every number produced here is ``simulated``.
+order → render → group → simulate → find divergences → classify misses →
+per-request and per-template stats. Every number produced here is ``simulated``.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import cachelens
+from cachelens.classify import MissClassifier
+from cachelens.divergence import DivergenceFinding, find_divergences
 from cachelens.grouping import TemplateAssignment, assign_templates
 from cachelens.records import RequestRecord
 from cachelens.render import DEFAULT_TOKENIZER_ID, RenderedPrompt, Renderer
 from cachelens.result import (
     AnalysisResult,
     CacheStats,
+    CauseSummary,
+    Divergence,
+    Miss,
     RequestOutcome,
     RunMetadata,
     TemplateSummary,
@@ -43,6 +48,7 @@ class AnalyzedRequest:
     rendered: RenderedPrompt
     outcome: CacheOutcome
     reusable_prefix_tokens: int
+    unbounded_cached_tokens: int  # what an unbounded cache would have served
 
     @property
     def is_miss(self) -> bool:
@@ -67,11 +73,15 @@ def simulate(
     order = processing_order(records)
     templates = assign_templates(records)
     cache = _make_cache(config)
+    unbounded = (
+        _make_cache(replace(config, capacity_blocks=None)) if config.capacity_blocks else None
+    )
     analyzed = []
     for position, i in enumerate(order):
         record = records[i]
         rendered = renderer.render(record)
         outcome = cache.process(rendered.token_ids, extra_keys=(record.model,))
+        shadow = unbounded.process(rendered.token_ids, (record.model,)) if unbounded else outcome
         boundary = rendered.final_message_token_start
         analyzed.append(
             AnalyzedRequest(
@@ -81,6 +91,7 @@ def simulate(
                 rendered=rendered,
                 outcome=outcome,
                 reusable_prefix_tokens=(boundary // config.block_size) * config.block_size,
+                unbounded_cached_tokens=shadow.cached_tokens,
             )
         )
     return analyzed
@@ -96,6 +107,55 @@ def _stats(requests: Sequence[AnalyzedRequest]) -> CacheStats:
     )
 
 
+def _divergence_model(finding: DivergenceFinding, analyzed: Sequence[AnalyzedRequest]):
+    seg = finding.segment
+    return Divergence(
+        reference_request_id=analyzed[finding.reference].record.request_id,
+        token_index=finding.token_index,
+        char_index=finding.char_index,
+        segment_kind=seg.kind if seg else "template",
+        message_index=seg.index if seg and seg.kind == "message" else None,
+        tool_index=seg.index if seg and seg.kind == "tool" else None,
+        role=seg.role if seg else None,
+        in_tool_schema=finding.in_tool_schema,
+    )
+
+
+def _misses(analyzed: Sequence[AnalyzedRequest], config: AnalysisConfig) -> list[Miss]:
+    findings = find_divergences(analyzed, config.block_size)
+    classifier = MissClassifier(analyzed, findings, config.block_size)
+    misses = []
+    for position, req in enumerate(analyzed):
+        if not req.is_miss:
+            continue
+        finding = findings[position]
+        misses.append(
+            Miss(
+                provenance="simulated",
+                request_id=req.record.request_id,
+                template_id=req.template.template_id,
+                cached_tokens=req.outcome.cached_tokens,
+                reusable_prefix_tokens=req.reusable_prefix_tokens,
+                tokens_lost=req.reusable_prefix_tokens - req.outcome.cached_tokens,
+                divergence=_divergence_model(finding, analyzed) if finding else None,
+                cause=classifier.classify(position),
+            )
+        )
+    return misses
+
+
+def _top_causes(misses: Sequence[Miss]) -> list[CauseSummary]:
+    counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for miss in misses:
+        counts[miss.cause.label][0] += 1
+        counts[miss.cause.label][1] += miss.tokens_lost
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    return [
+        CauseSummary(provenance="simulated", label=label, miss_count=n, tokens_lost=lost)
+        for label, (n, lost) in ranked
+    ]
+
+
 def analyze(
     records: Sequence[RequestRecord],
     config: AnalysisConfig | None = None,
@@ -109,6 +169,10 @@ def analyze(
             f"{config.tokenizer_id!r}; the saved config must name the tokenizer that ran"
         )
     analyzed = simulate(records, config, renderer)
+    misses = _misses(analyzed, config)
+    misses_by_template: dict[str, list[Miss]] = defaultdict(list)
+    for miss in misses:
+        misses_by_template[miss.template_id].append(miss)
 
     by_template: dict[str, list[AnalyzedRequest]] = defaultdict(list)
     for a in analyzed:
@@ -135,7 +199,7 @@ def analyze(
                 template_id=tid,
                 template_id_source=group[0].template.source,
                 stats=_stats(group),
-                top_causes=[],
+                top_causes=_top_causes(misses_by_template[tid]),
             )
             for tid, group in sorted(by_template.items())
         ],
@@ -152,5 +216,5 @@ def analyze(
             )
             for a in analyzed
         ],
-        misses=[],
+        misses=misses,
     )

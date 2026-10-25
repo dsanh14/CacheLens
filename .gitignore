@@ -11,3 +11,6 @@ dist/
 coverage.xml
 htmlcov/
 .DS_Store
+
+# Fetched datasets and converted logs (see scripts/swe_smith)
+data/

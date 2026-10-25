@@ -1,0 +1,411 @@
+{
+  "dataset": "SWE-bench/SWE-smith-trajectories",
+  "config": "default",
+  "split": "tool",
+  "license": "MIT",
+  "dataset_sha": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4",
+  "num_rows_total": 24100,
+  "seed": 146,
+  "rows": [
+    {
+      "row_idx": 305,
+      "traj_id": "jaraco__inflect.c079a96a.func_pm_remove_wrapper__23p6n5ak.8qa84d2e"
+    },
+    {
+      "row_idx": 797,
+      "traj_id": "PyCQA__flake8.cf1542ce.func_pm_ctrl_shuffle__ypch9g8g.8qa84d2e"
+    },
+    {
+      "row_idx": 840,
+      "traj_id": "iterative__dvc.1d6ea681.func_pm_ctrl_shuffle__jfku5aif.8qa84d2e"
+    },
+    {
+      "row_idx": 1068,
+      "traj_id": "rustedpy__result.0b855e1e.pr_121.1cm1w3ln"
+    },
+    {
+      "row_idx": 1250,
+      "traj_id": "iterative__dvc.1d6ea681.pr_5839.1cm1w3ln"
+    },
+    {
+      "row_idx": 1295,
+      "traj_id": "facebookresearch__hydra.0f03eb60.pr_2085.1cm1w3ln"
+    },
+    {
+      "row_idx": 1569,
+      "traj_id": "adrienverge__yamllint.8513d9b9.pr_618.1cm1w3ln"
+    },
+    {
+      "row_idx": 2135,
+      "traj_id": "seperman__deepdiff.ed252022.lm_rewrite__164v49ej.wy7rfh3z"
+    },
+    {
+      "row_idx": 2203,
+      "traj_id": "pyca__pyopenssl.04766a49.lm_rewrite__v9npv9ry.qmueq5ml"
+    },
+    {
+      "row_idx": 2372,
+      "traj_id": "Suor__funcy.207a7810.lm_rewrite__4yeztce1.mpkagmfv"
+    },
+    {
+      "row_idx": 2425,
+      "traj_id": "PyCQA__flake8.cf1542ce.lm_rewrite__azwlwsyj.cr66y6pp"
+    },
+    {
+      "row_idx": 2766,
+      "traj_id": "jaraco__inflect.c079a96a.lm_rewrite__ptbr8fjy.2ouegymy"
+    },
+    {
+      "row_idx": 2978,
+      "traj_id": "lincolnloop__python-qrcode.456b01d4.lm_rewrite__t3ytr47t.305te4gv"
+    },
+    {
+      "row_idx": 3541,
+      "traj_id": "getmoto__moto.694ce1f4.lm_rewrite__wuujtjnu.bh0e0ke8"
+    },
+    {
+      "row_idx": 3883,
+      "traj_id": "pydicom__pydicom.7d361b3d.func_pm_class_rm_base__ixr5vmp0.kalw1fmn"
+    },
+    {
+      "row_idx": 3980,
+      "traj_id": "facelessuser__soupsieve.a8080d97.func_pm_remove_cond__bngk6koh.l5zjfxks"
+    },
+    {
+      "row_idx": 4169,
+      "traj_id": "scanny__python-pptx.278b47b1.func_pm_ctrl_shuffle__1fyozo8r.4pkyr7e2"
+    },
+    {
+      "row_idx": 4279,
+      "traj_id": "pallets__click.fde47b4b.func_pm_remove_assign__rj6n1g60.58x9mlt9"
+    },
+    {
+      "row_idx": 4306,
+      "traj_id": "Project-MONAI__MONAI.a09c1f08.func_pm_op_swap__ongm959w.v1rjizum"
+    },
+    {
+      "row_idx": 4317,
+      "traj_id": "arrow-py__arrow.1d70d009.func_pm_op_change_const__p8z4a47d.9zzsh6vz"
+    },
+    {
+      "row_idx": 4369,
+      "traj_id": "sqlfluff__sqlfluff.50a1c4b6.func_pm_remove_assign__mndzrcfe.zmf5c4ur"
+    },
+    {
+      "row_idx": 4582,
+      "traj_id": "pallets__click.fde47b4b.func_pm_ctrl_shuffle__6yl4oxot.k62kzwrm"
+    },
+    {
+      "row_idx": 4827,
+      "traj_id": "python-openxml__python-docx.0cf6d71f.func_pm_ctrl_shuffle__h3gb3imn.ngsbe9mi"
+    },
+    {
+      "row_idx": 5063,
+      "traj_id": "getmoto__moto.694ce1f4.pr_4950.97oq2dtm"
+    },
+    {
+      "row_idx": 5137,
+      "traj_id": "pandas-dev__pandas.95280573.pr_51741.87igi3sy"
+    },
+    {
+      "row_idx": 5209,
+      "traj_id": "pandas-dev__pandas.95280573.pr_52516.87igi3sy"
+    },
+    {
+      "row_idx": 5558,
+      "traj_id": "pandas-dev__pandas.95280573.pr_54567.1ewbxh2m"
+    },
+    {
+      "row_idx": 5698,
+      "traj_id": "getmoto__moto.694ce1f4.pr_6508.4zp13u5d"
+    },
+    {
+      "row_idx": 6364,
+      "traj_id": "graphql-python__graphene.82903263.func_pm_ctrl_shuffle__f4hxsmwo.cfk9lsnd"
+    },
+    {
+      "row_idx": 7022,
+      "traj_id": "gruns__furl.da386f68.lm_rewrite__i46k2e82.3qdud4nz"
+    },
+    {
+      "row_idx": 7172,
+      "traj_id": "mido__mido.a0158ff9.combine_module__ntzhkjm8.3qdud4nz"
+    },
+    {
+      "row_idx": 7713,
+      "traj_id": "sunpy__sunpy.f8edfd5c.combine_module__kf9xao7z.3qdud4nz"
+    },
+    {
+      "row_idx": 7944,
+      "traj_id": "encode__starlette.db5063c2.combine_module__5znfp0tx.3qdud4nz"
+    },
+    {
+      "row_idx": 8758,
+      "traj_id": "getmoto__moto.694ce1f4.pr_8538.tsmb7aqz"
+    },
+    {
+      "row_idx": 9245,
+      "traj_id": "hukkin__tomli.443a0c1b.pr_238.j2lokqk2"
+    },
+    {
+      "row_idx": 9450,
+      "traj_id": "cantools__cantools.0c6a7871.combine_file__c733290x.j2lokqk2"
+    },
+    {
+      "row_idx": 9595,
+      "traj_id": "buriy__python-readability.40256f40.lm_rewrite__vf0aw1hy.j2lokqk2"
+    },
+    {
+      "row_idx": 9992,
+      "traj_id": "pdfminer__pdfminer.six.1a8bd2f7.lm_rewrite__vwrospz1.p0l0psbr"
+    },
+    {
+      "row_idx": 10104,
+      "traj_id": "adrienverge__yamllint.8513d9b9.pr_537.3dfnx18w"
+    },
+    {
+      "row_idx": 10198,
+      "traj_id": "kurtmckee__feedparser.cad965a3.pr_363.lmftc5mf"
+    },
+    {
+      "row_idx": 10660,
+      "traj_id": "seperman__deepdiff.ed252022.lm_rewrite__9rh6wn90.f202utas"
+    },
+    {
+      "row_idx": 10752,
+      "traj_id": "matthewwithanm__python-markdownify.6258f5c3.lm_rewrite__lt9yco23.f202utas"
+    },
+    {
+      "row_idx": 10937,
+      "traj_id": "pandas-dev__pandas.95280573.pr_56522.gb64eyg9"
+    },
+    {
+      "row_idx": 10951,
+      "traj_id": "pandas-dev__pandas.95280573.pr_47504.gb64eyg9"
+    },
+    {
+      "row_idx": 11065,
+      "traj_id": "pandas-dev__pandas.95280573.pr_53856.jo11ysz0"
+    },
+    {
+      "row_idx": 11069,
+      "traj_id": "getmoto__moto.694ce1f4.pr_6536.nqs9eiim"
+    },
+    {
+      "row_idx": 11166,
+      "traj_id": "pallets__markupsafe.620c06c9.pr_469.867yihpi"
+    },
+    {
+      "row_idx": 11371,
+      "traj_id": "scrapy__scrapy.35212ec5.pr_5705.k5u9z5u6"
+    },
+    {
+      "row_idx": 11454,
+      "traj_id": "pandas-dev__pandas.95280573.pr_51605.hf3akuwo"
+    },
+    {
+      "row_idx": 11786,
+      "traj_id": "theskumar__python-dotenv.2b8635b7.combine_module__6ec1qz1l.jquzgtmi"
+    },
+    {
+      "row_idx": 12241,
+      "traj_id": "tox-dev__pipdeptree.c31b6418.pr_357.mz3vj24e"
+    },
+    {
+      "row_idx": 12712,
+      "traj_id": "pandas-dev__pandas.95280573.pr_52824.mz3vj24e"
+    },
+    {
+      "row_idx": 12763,
+      "traj_id": "Project-MONAI__MONAI.a09c1f08.pr_5183.yhkvp14y"
+    },
+    {
+      "row_idx": 12867,
+      "traj_id": "marshmallow-code__apispec.8b421526.57.zy3hsep2"
+    },
+    {
+      "row_idx": 13556,
+      "traj_id": "rustedpy__result.0b855e1e.56.r84js1mt"
+    },
+    {
+      "row_idx": 13573,
+      "traj_id": "chardet__chardet.9630f238.127.7jr86s1x"
+    },
+    {
+      "row_idx": 13724,
+      "traj_id": "rustedpy__result.0b855e1e.8.qsdf2wdh"
+    },
+    {
+      "row_idx": 13972,
+      "traj_id": "marshmallow-code__apispec.8b421526.55.n3n5xj0r"
+    },
+    {
+      "row_idx": 13981,
+      "traj_id": "cloudpipe__cloudpickle.6220b0ce.44.o3q43f4q"
+    },
+    {
+      "row_idx": 14351,
+      "traj_id": "hukkin__tomli.443a0c1b.combine_file__54fsgxc7.lt1zra81"
+    },
+    {
+      "row_idx": 14376,
+      "traj_id": "scanny__python-pptx.278b47b1.lm_rewrite__36gjsryw.ji4iofp7"
+    },
+    {
+      "row_idx": 14544,
+      "traj_id": "PyCQA__flake8.cf1542ce.lm_rewrite__tmxef7uw.auz5dze1"
+    },
+    {
+      "row_idx": 14593,
+      "traj_id": "facelessuser__soupsieve.a8080d97.lm_rewrite__9mqp7vw7.vb3a379y"
+    },
+    {
+      "row_idx": 14678,
+      "traj_id": "jsvine__pdfplumber.02ff4313.lm_rewrite__elt3wuq6.bgaol1gx"
+    },
+    {
+      "row_idx": 14809,
+      "traj_id": "pyca__pyopenssl.04766a49.lm_rewrite__0juu23jd.rj40cgk3"
+    },
+    {
+      "row_idx": 14971,
+      "traj_id": "tweepy__tweepy.91a41c6e.func_pm_ctrl_invert_if__0i8xm1ev.qyc8sods"
+    },
+    {
+      "row_idx": 15102,
+      "traj_id": "arrow-py__arrow.1d70d009.combine_file__0jlnyumj.5bmm98rd"
+    },
+    {
+      "row_idx": 15319,
+      "traj_id": "davidhalter__parso.338a5760.lm_rewrite__m5rncdcb.l804og75"
+    },
+    {
+      "row_idx": 15683,
+      "traj_id": "pdfminer__pdfminer.six.1a8bd2f7.lm_rewrite__u73j8hla.xs59vk9x"
+    },
+    {
+      "row_idx": 15945,
+      "traj_id": "joke2k__faker.8b401a7d.lm_rewrite__vrxu8xus.fu5haktl"
+    },
+    {
+      "row_idx": 16029,
+      "traj_id": "joke2k__faker.8b401a7d.lm_rewrite__q2hluwbx.0i3p4b5k"
+    },
+    {
+      "row_idx": 16103,
+      "traj_id": "pdfminer__pdfminer.six.1a8bd2f7.lm_rewrite__7hvgiwui.urwda5ap"
+    },
+    {
+      "row_idx": 16179,
+      "traj_id": "joke2k__faker.8b401a7d.lm_rewrite__nojl4mvb.4lhlxytg"
+    },
+    {
+      "row_idx": 16215,
+      "traj_id": "pylint-dev__astroid.b114f6b5.lm_rewrite__2dbq8yhu.pu1siql0"
+    },
+    {
+      "row_idx": 16258,
+      "traj_id": "facebookresearch__hydra.0f03eb60.lm_rewrite__a63fwf3m.swt6v44x"
+    },
+    {
+      "row_idx": 16635,
+      "traj_id": "cknd__stackprinter.219fcc52.lm_rewrite__thgxcuv0.717rv4ry"
+    },
+    {
+      "row_idx": 17363,
+      "traj_id": "pygments__pygments.27649ebb.lm_rewrite__0kem80sh.yu2vez6a"
+    },
+    {
+      "row_idx": 17428,
+      "traj_id": "seperman__deepdiff.ed252022.lm_rewrite__nmzc1h0o.aojfireh"
+    },
+    {
+      "row_idx": 17555,
+      "traj_id": "pallets__jinja.ada0a9a6.lm_rewrite__3t2zyuwt.d9z7t3mb"
+    },
+    {
+      "row_idx": 18472,
+      "traj_id": "HIPS__autograd.ac044f0d.lm_rewrite__p8t5ifgz.nf39lfxk"
+    },
+    {
+      "row_idx": 18561,
+      "traj_id": "marshmallow-code__marshmallow.9716fc62.lm_rewrite__tiuxw5bb.ly6fiuil"
+    },
+    {
+      "row_idx": 18750,
+      "traj_id": "joke2k__faker.8b401a7d.lm_rewrite__9xmuguas.xe9jgcgm"
+    },
+    {
+      "row_idx": 18978,
+      "traj_id": "Project-MONAI__MONAI.a09c1f08.lm_rewrite__xf99iyzn.cwvuffvf"
+    },
+    {
+      "row_idx": 19011,
+      "traj_id": "dbader__schedule.82a43db1.lm_rewrite__r21f6xn7.l0u2k3kh"
+    },
+    {
+      "row_idx": 19042,
+      "traj_id": "facebookresearch__fvcore.a491d5b9.lm_rewrite__1lp7kdh2.k1aiqylz"
+    },
+    {
+      "row_idx": 19513,
+      "traj_id": "Project-MONAI__MONAI.a09c1f08.lm_rewrite__unsjfzhx.gosov867"
+    },
+    {
+      "row_idx": 19634,
+      "traj_id": "andialbrecht__sqlparse.e57923b3.lm_rewrite__mkqk9f9r.o8stdjcp"
+    },
+    {
+      "row_idx": 20424,
+      "traj_id": "oauthlib__oauthlib.1fd52536.lm_rewrite__13gudrrm.lq3vzx1z"
+    },
+    {
+      "row_idx": 21036,
+      "traj_id": "dask__dask.5f61e423.pr_10972.zd5b6cnw"
+    },
+    {
+      "row_idx": 21058,
+      "traj_id": "rsalmei__alive-progress.35853799.pr_241.2elj0a1i"
+    },
+    {
+      "row_idx": 21248,
+      "traj_id": "getmoto__moto.694ce1f4.pr_6212.xa36yctb"
+    },
+    {
+      "row_idx": 21609,
+      "traj_id": "madzak__python-json-logger.5f85723f.pr_160.vfdi1rv5"
+    },
+    {
+      "row_idx": 21617,
+      "traj_id": "getmoto__moto.694ce1f4.pr_5865.szp87zzv"
+    },
+    {
+      "row_idx": 21643,
+      "traj_id": "django__channels.a144b4b8.pr_1983.mtxjauko"
+    },
+    {
+      "row_idx": 21847,
+      "traj_id": "pydantic__pydantic.acb0f10f.pr_9495.f0eplw0d"
+    },
+    {
+      "row_idx": 22564,
+      "traj_id": "mahmoud__glom.fb3c4e76.pr_277.y1wve1wy"
+    },
+    {
+      "row_idx": 23168,
+      "traj_id": "conan-io__conan.86f29e13.pr_13003.y1wve1wy"
+    },
+    {
+      "row_idx": 23210,
+      "traj_id": "pydantic__pydantic.acb0f10f.pr_10406.y1wve1wy"
+    },
+    {
+      "row_idx": 23609,
+      "traj_id": "gruns__furl.da386f68.lm_rewrite__m03pgfpb.40o1rcbf"
+    },
+    {
+      "row_idx": 23702,
+      "traj_id": "Project-MONAI__MONAI.a09c1f08.lm_rewrite__a1qdpz96.40o1rcbf"
+    }
+  ]
+}

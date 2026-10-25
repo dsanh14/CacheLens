@@ -3,10 +3,13 @@
 This is the single rendering path for CacheLens: the simulator, the divergence
 finder, and (via ``chat_template_hash``) the vLLM replay must all agree on it.
 
-Rendering follows what vLLM's chat endpoint does for Qwen-style models: apply the
-model's chat template with Hugging Face ``apply_chat_template(..., tokenize=False,
-add_generation_prompt=True)``, then tokenize the text without adding special
-tokens (https://huggingface.co/docs/transformers/main/en/chat_templating).
+Rendering follows what vLLM's chat endpoint does for Qwen-style models: join a
+message's text-only content blocks into one string (``template_messages``), apply
+the model's chat template with Hugging Face ``apply_chat_template(...,
+tokenize=False, add_generation_prompt=True)``, then tokenize the text without
+adding special tokens (https://huggingface.co/docs/transformers/main/en/chat_templating).
+Content the template can't render (an image block, say) raises a ``ValueError``
+naming the request rather than a template error.
 
 The offset map ties each token back to the message or tool schema it came from.
 Each message is pinned to its own slot in the template (see ``locate_segments``),
@@ -112,10 +115,39 @@ def content_placeholder(index: int) -> str:
     return f"\ue000cachelens-message-{index}\ue001"
 
 
+def _join_text_blocks(content: Any) -> Any:
+    if (
+        isinstance(content, list)
+        and content
+        and all(
+            isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+            for b in content
+        )
+    ):
+        return "\n".join(b["text"] for b in content)
+    return content
+
+
+def template_messages(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the chat template sees: text-only block lists joined with newlines.
+
+    vLLM's OpenAI-compatible server does the same before applying a chat template
+    that expects string content. Any other content is passed through unchanged.
+    """
+    return [{**m, "content": _join_text_blocks(m["content"])} if "content" in m else m
+            for m in messages]  # fmt: skip
+
+
 def skeleton_messages(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``messages`` with each string content replaced by its placeholder."""
+    """``messages`` with each non-empty string content replaced by its placeholder.
+
+    Empty content is left empty: templates often skip it (Qwen writes content only
+    ``if message.content``), and a non-empty placeholder would render differently.
+    """
     return [
-        {**m, "content": content_placeholder(i)} if isinstance(m.get("content"), str) else m
+        {**m, "content": content_placeholder(i)}
+        if isinstance(m.get("content"), str) and m["content"]
+        else m
         for i, m in enumerate(messages)
     ]
 
@@ -152,7 +184,9 @@ def locate_segments(
     for i, message in enumerate(messages):
         content = message.get("content")
         role = message.get("role")
-        if not aligned or not isinstance(content, str):
+        if not aligned or not isinstance(content, str) or not content:
+            # Empty content renders the same in both, so alignment carries on past
+            # it, but there is nothing to locate.
             segments.append(Segment("message", i, role, None, None))
             continue
         placeholder = content_placeholder(i)
@@ -213,16 +247,20 @@ class Renderer:
         template = self.tokenizer.chat_template or ""
         return "sha256:" + hashlib.sha256(template.encode("utf-8")).hexdigest()
 
-    def _apply_template(
-        self, messages: Sequence[dict[str, Any]], tools: list[dict[str, Any]] | None
-    ) -> str:
-        return self.tokenizer.apply_chat_template(
-            messages, tools=tools, tokenize=False, add_generation_prompt=True
-        )
+    def _apply_template(self, record: RequestRecord, messages: Sequence[dict[str, Any]]) -> str:
+        try:
+            return self.tokenizer.apply_chat_template(
+                messages, tools=record.tools, tokenize=False, add_generation_prompt=True
+            )
+        except Exception as exc:  # Jinja raises TypeError, TemplateError, ... on odd content
+            raise ValueError(
+                f"request {record.request_id!r}: the chat template can't render it: {exc}"
+            ) from exc
 
     def render(self, record: RequestRecord) -> RenderedPrompt:
-        text = self._apply_template(record.messages, record.tools)
-        skeleton = self._apply_template(skeleton_messages(record.messages), record.tools)
+        messages = template_messages(record.messages)
+        text = self._apply_template(record, messages)
+        skeleton = self._apply_template(record, skeleton_messages(messages))
         encoded = self.tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
         token_ids = tuple(encoded["input_ids"])
         return RenderedPrompt(
@@ -231,5 +269,5 @@ class Renderer:
             token_spans=_contiguous_spans(encoded["offset_mapping"], len(text))
             if token_ids
             else (),
-            segments=locate_segments(text, record.messages, record.tools, skeleton),
+            segments=locate_segments(text, messages, record.tools, skeleton),
         )

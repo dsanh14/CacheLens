@@ -217,4 +217,48 @@ def test_offset_map_round_trips_for_arbitrary_text(renderer, system, user):
     assert renderer.tokenizer.decode(rendered.token_ids) == rendered.text
     for seg in rendered.segments:
         content = [system, user][seg.index]
-        assert seg.mapped and rendered.text[seg.char_start : seg.char_end] == content
+        if content:
+            assert seg.mapped and rendered.text[seg.char_start : seg.char_end] == content
+        else:  # empty content has nothing to locate (and templates may skip it)
+            assert not seg.mapped
+
+
+# Like Qwen's template, this writes a message's content only when it's non-empty.
+SKIPS_EMPTY = (
+    "{%- for message in messages %}{{- '<|im_start|>' + message.role }}"
+    "{%- if message.content %}{{- '\\n' + message.content }}{%- endif %}"
+    "{{- '<|im_end|>\\n' }}{%- endfor %}"
+    "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n' }}{%- endif %}"
+)
+
+
+def test_empty_content_keeps_later_messages_located(renderer):
+    skipping = Renderer(TINY_TOKENIZER)
+    skipping.tokenizer.chat_template = SKIPS_EMPTY
+    messages = [
+        {"role": "system", "content": "Be brief."},
+        {"role": "user", "content": "Run the tests."},
+        {"role": "assistant", "content": ""},  # a pure tool call: no text
+        {"role": "user", "content": "They passed."},
+    ]
+    rendered = skipping.render(make_record(messages))
+    segs = [s for s in rendered.segments if s.kind == "message"]
+    assert [s.mapped for s in segs] == [True, True, False, True]  # empty can't be located
+    last = segs[-1]
+    assert rendered.text[last.char_start : last.char_end] == "They passed."
+    start = rendered.final_message_token_start
+    assert skipping.tokenizer.decode(rendered.token_ids[start:]).startswith("They passed.")
+
+
+def test_text_block_content_renders_like_vllm(renderer):
+    blocks = [{"type": "text", "text": "Hello"}, {"type": "text", "text": "world"}]
+    rendered = renderer.render(make_record([{"role": "user", "content": blocks}]))
+    seg = next(s for s in rendered.segments if s.kind == "message")
+    assert rendered.text[seg.char_start : seg.char_end] == "Hello\nworld"
+
+
+def test_content_the_template_cannot_render_raises_a_clear_error(renderer):
+    image = [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}]
+    record = make_record([{"role": "user", "content": image}], request_id="img-1")
+    with pytest.raises(ValueError, match=r"img-1.*chat template"):
+        renderer.render(record)

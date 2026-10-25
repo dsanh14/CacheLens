@@ -127,7 +127,10 @@ def analyze(
     config = AnalysisConfig(
         tokenizer_id=tokenizer, block_size=block_size, capacity_blocks=capacity_blocks
     )
-    res = run_analysis(records, config, renderer)
+    try:
+        res = run_analysis(records, config, renderer)
+    except ValueError as exc:  # e.g. a request the chat template can't render
+        raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
     output.write_text(res.model_dump_json(indent=2) + "\n")
     typer.echo(_summary(res))
     typer.echo(f"wrote {output}")

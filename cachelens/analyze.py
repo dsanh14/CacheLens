@@ -44,6 +44,11 @@ class AnalyzedRequest:
     outcome: CacheOutcome
     reusable_prefix_tokens: int
 
+    @property
+    def is_miss(self) -> bool:
+        """Less was cached than everything before the final message (the expected tail)."""
+        return self.outcome.cached_tokens < self.reusable_prefix_tokens
+
 
 def _make_cache(config: AnalysisConfig) -> VllmPrefixCache:
     if config.rule_set != "vllm":

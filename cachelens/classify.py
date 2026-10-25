@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from cachelens.divergence import DivergenceFinding
+from cachelens.render import Segment
 from cachelens.result import Evidence, EvidenceSpan, MissCause
 from cachelens.volatile import find_volatile
 
@@ -110,6 +111,11 @@ def _cause(label: str, rule: str, detail: str, spans=(), **facts) -> MissCause:
     )
 
 
+def _scope(req: AnalyzedRequest) -> tuple[str, str]:
+    """Template and model: the cache keys blocks by model, as the divergence search does."""
+    return req.template.template_id, req.record.model
+
+
 class MissClassifier:
     def __init__(
         self,
@@ -120,15 +126,16 @@ class MissClassifier:
         self.analyzed = analyzed
         self.findings = findings
         self.block_size = block_size
-        self._group_spans: dict[tuple[str, int], _GroupSpan | None] = {}
-        self._members: dict[str, list[AnalyzedRequest]] = {}
+        self._group_spans: dict[tuple[str, str, int], _GroupSpan | None] = {}
+        self._members: dict[tuple[str, str], list[AnalyzedRequest]] = {}
         for req in analyzed:
-            self._members.setdefault(req.template.template_id, []).append(req)
+            self._members.setdefault(_scope(req), []).append(req)
 
-    def group_span(self, template_id: str, message_index: int) -> _GroupSpan | None:
-        key = (template_id, message_index)
+    def group_span(self, scope: tuple[str, str], message_index: int) -> _GroupSpan | None:
+        """How message ``message_index`` varies across the requests in ``scope``."""
+        key = (*scope, message_index)
         if key not in self._group_spans:
-            contents = [_content(r, message_index) for r in self._members[template_id]]
+            contents = [_content(r, message_index) for r in self._members[scope]]
             present = [c for c in contents if c is not None]
             self._group_spans[key] = _group_span(present) if present else None
         return self._group_spans[key]
@@ -173,7 +180,7 @@ class MissClassifier:
             return None
         if seg.kind == "tool":
             return self._schema_ordering(req, finding)
-        stats = self.group_span(req.template.template_id, seg.index)
+        stats = self.group_span(_scope(req), seg.index)
         content = _content(req, seg.index)
         if stats is None or content is None:
             return None
@@ -220,9 +227,7 @@ class MissClassifier:
 
         variant_like = len(stats.values) <= MAX_VARIANTS and stats.values[value] >= 2
         if varying_chars > SHORT_SPAN_CHARS and not variant_like:
-            stable_after = req.rendered.final_message_token_start - req.rendered.token_at_char(
-                abs_end
-            )
+            stable_after = self._stable_tokens_after(req, seg, abs_end)
             if stable_after >= self.block_size:
                 return _cause(
                     "retrieval_placement",
@@ -247,6 +252,30 @@ class MissClassifier:
                 **common,
             )
         return None
+
+    def _stable_tokens_after(self, req: AnalyzedRequest, seg: Segment, char: int) -> int:
+        """Tokens from ``char`` through text every request in the group shares.
+
+        The rest of this message past the varying span is shared by construction. A
+        later message (before the final one) counts while it is identical across the
+        group; the first that isn't contributes only its shared opening, and one that
+        can't be located ends the count before it.
+        """
+        rendered = req.rendered
+        located = {s.index: s for s in rendered.segments if s.kind == "message" and s.mapped}
+        stable_end = seg.char_end
+        for j in range(seg.index + 1, len(req.record.messages) - 1):
+            stats, later = self.group_span(_scope(req), j), located.get(j)
+            if stats is None or later is None:
+                break
+            if stats.group_size >= 2 and len(stats.values) == 1:
+                stable_end = later.char_end
+                continue
+            stable_end = later.char_start + stats.prefix
+            break
+        else:
+            return rendered.final_message_token_start - rendered.token_at_char(char)
+        return rendered.token_at_char(stable_end) - rendered.token_at_char(char)
 
     def _schema_ordering(
         self, req: AnalyzedRequest, finding: DivergenceFinding

@@ -176,6 +176,7 @@ def test_resample_records_indices_and_ids(tmp_path):
     sample = fetch.resample(3, seed=1, out=out, get=fake_api(rows, total=50), pause=0)
     assert [e["row_idx"] for e in sample["rows"]] == picked
     assert [e["traj_id"] for e in sample["rows"]] == [f"t{i}" for i in picked]
+    assert [e["sha256"] for e in sample["rows"]] == [fetch.row_digest(rows[i]) for i in picked]
     assert sample["dataset"] == "SWE-bench/SWE-smith-trajectories" and sample["split"] == "tool"
     assert sample["license"] == "MIT" and sample["seed"] == 1
     assert len(out.read_text().splitlines()) == 3
@@ -187,6 +188,7 @@ def test_committed_sample_is_well_formed():
     entries = sample["rows"]
     assert len(entries) == 100
     assert len({e["traj_id"] for e in entries}) == 100
+    assert all(len(e["sha256"]) == 64 for e in entries)
     assert [e["row_idx"] for e in entries] == fetch.choose_rows(
         total=sample["num_rows_total"], n=100, seed=sample["seed"]
     )
@@ -256,3 +258,47 @@ def test_convert_command_line(tmp_path, capsys):
     convert.main([str(rows), str(out)])
     assert "wrote 3 requests from 1 trajectories" in capsys.readouterr().out
     assert len(read_jsonl(out)) == 3
+
+
+class FailingRead(FakeResponse):
+    def read(self, *args):
+        raise TimeoutError("read timed out")
+
+
+def test_http_get_retries_failures_while_reading_the_body():
+    sleeps, calls = [], iter([FailingRead(b""), FakeResponse(b'{"ok": 1}')])
+
+    def opener(url, timeout):
+        return next(calls)
+
+    assert fetch.http_get("https://x", opener=opener, sleep=sleeps.append) == {"ok": 1}
+    assert sleeps == [2]
+
+
+def test_a_failed_fetch_keeps_the_previous_download(tmp_path):
+    out = tmp_path / "rows.jsonl"
+    out.write_text("complete previous download\n")
+    rows = {7: {**ROW, "traj_id": "t7"}, 9: {**ROW, "traj_id": "changed"}}
+    sample = {"rows": [{"row_idx": 7, "traj_id": "t7"}, {"row_idx": 9, "traj_id": "t9"}]}
+    with pytest.raises(ValueError):
+        fetch.fetch_sample(sample, out, get=fake_api(rows), pause=0)
+    assert out.read_text() == "complete previous download\n"
+    assert list(tmp_path.iterdir()) == [out]  # no leftover temp file
+
+
+def test_fetch_sample_refuses_changed_row_contents(tmp_path):
+    original = {**ROW, "traj_id": "t7"}
+    sample = {"rows": [{"row_idx": 7, "traj_id": "t7", "sha256": fetch.row_digest(original)}]}
+    edited = {**original, "messages": json.dumps(MESSAGES[:3])}  # same id, different content
+    with pytest.raises(ValueError, match="content"):
+        fetch.fetch_sample(sample, tmp_path / "rows.jsonl", get=fake_api({7: edited}), pause=0)
+    assert (
+        fetch.fetch_sample(sample, tmp_path / "rows.jsonl", get=fake_api({7: original}), pause=0)
+        == 1
+    )
+
+
+def test_row_digest_ignores_key_order_but_not_content():
+    a = {"traj_id": "t", "messages": "[]"}
+    assert fetch.row_digest(a) == fetch.row_digest({"messages": "[]", "traj_id": "t"})
+    assert fetch.row_digest(a) != fetch.row_digest({**a, "messages": "[{}]"})

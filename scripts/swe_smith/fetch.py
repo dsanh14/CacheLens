@@ -1,9 +1,11 @@
 """Fetch a fixed sample of SWE-smith trajectories, with only the standard library.
 
 Rows come from the Hugging Face datasets-server rows API, one row per request.
-``sample.json`` (committed) lists the sampled row indices and trajectory ids, so
-anyone can re-fetch the same trajectories; each fetched row's ``traj_id`` is
-checked against it, and a row with truncated cells is refused.
+``sample.json`` (committed) lists the sampled row indices, trajectory ids and a
+SHA-256 of each row's content, so anyone can re-fetch exactly the same data: a
+fetched row whose id or content differs is refused, as is a row with truncated
+cells. Output is written to a temporary file and moved into place only once every
+row has passed, so a failed fetch never replaces a complete earlier download.
 
 Usage:
   uv run python -m scripts.swe_smith.fetch                      # re-fetch sample.json
@@ -15,8 +17,12 @@ Needs network access; the tests never call it (they inject a fake ``get``).
 from __future__ import annotations
 
 import argparse
+import hashlib
+import http.client
 import json
+import os
 import random
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -75,7 +81,8 @@ def http_get(
             if (error.code != 429 and error.code < 500) or attempt == retries - 1:
                 raise
             wait = _retry_after(error) or min(60, 2 ** (attempt + 1))
-        except urllib.error.URLError:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
+            # Connection problems, including ones while reading the body.
             if attempt == retries - 1:
                 raise
             wait = min(60, 2 ** (attempt + 1))
@@ -88,6 +95,27 @@ def choose_rows(total: int, n: int, seed: int) -> list[int]:
     return sorted(random.Random(seed).sample(range(total), n))
 
 
+def row_digest(row: dict[str, Any]) -> str:
+    """SHA-256 of a row's content (keys sorted, so it ignores field order only)."""
+    canonical = json.dumps(row, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _write_lines_atomically(out: str | Path, lines) -> None:
+    """Write ``lines`` to ``out`` via a temporary file, replacing ``out`` only on success."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.", suffix=".part")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            for line in lines:
+                fh.write(line)
+        os.replace(tmp, out)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def fetch_row(offset: int, get: Get = http_get) -> dict[str, Any]:
     (entry,) = get(rows_url(offset))["rows"]
     if entry.get("truncated_cells"):
@@ -98,12 +126,12 @@ def fetch_row(offset: int, get: Get = http_get) -> dict[str, Any]:
 def fetch_sample(
     sample: dict[str, Any], out: str | Path, get: Get = http_get, pause: float = 1.0
 ) -> int:
-    """Fetch every row in ``sample`` into ``out`` (JSONL), checking each traj_id.
+    """Fetch every row in ``sample`` into ``out`` (JSONL), checking each id and content.
 
     ``pause`` seconds between requests keeps the rows API from rate-limiting.
     """
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    with Path(out).open("w", encoding="utf-8") as fh:
+
+    def lines():
         for entry in sample["rows"]:
             time.sleep(pause)
             row = fetch_row(entry["row_idx"], get)
@@ -112,7 +140,14 @@ def fetch_sample(
                     f"row {entry['row_idx']}: expected trajectory {entry['traj_id']!r}, got "
                     f"{row['traj_id']!r}; the dataset changed since the sample was taken"
                 )
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            if "sha256" in entry and row_digest(row) != entry["sha256"]:
+                raise ValueError(
+                    f"row {entry['row_idx']} ({entry['traj_id']}): content differs from the "
+                    "sample (sha256 mismatch); the dataset changed since the sample was taken"
+                )
+            yield json.dumps(row, ensure_ascii=False) + "\n"
+
+    _write_lines_atomically(out, lines())
     return len(sample["rows"])
 
 
@@ -128,13 +163,17 @@ def resample(
     total = get(rows_url(0))["num_rows_total"]
     picked = choose_rows(total, n, seed)
     entries = []
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    with Path(out).open("w", encoding="utf-8") as fh:
+
+    def lines():
         for offset in picked:
             time.sleep(pause)
             row = fetch_row(offset, get)
-            entries.append({"row_idx": offset, "traj_id": row["traj_id"]})
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            entries.append(
+                {"row_idx": offset, "traj_id": row["traj_id"], "sha256": row_digest(row)}
+            )
+            yield json.dumps(row, ensure_ascii=False) + "\n"
+
+    _write_lines_atomically(out, lines())
     return {
         "dataset": DATASET,
         "config": CONFIG,

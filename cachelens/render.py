@@ -129,14 +129,30 @@ def _join_text_blocks(content: Any) -> Any:
     return content
 
 
+def _reads_content(node: Any, aliases: set[str]) -> bool:
+    """Whether ``node`` is ``x.content``, ``x['content']`` or an alias, maybe filtered."""
+    from jinja2 import nodes
+
+    while isinstance(node, nodes.Filter | nodes.Test):  # message.content | selectattr(...)
+        node = node.node
+    if isinstance(node, nodes.Name):
+        return node.name in aliases
+    return (isinstance(node, nodes.Getattr) and node.attr == "content") or (
+        isinstance(node, nodes.Getitem)
+        and isinstance(node.arg, nodes.Const)
+        and node.arg.value == "content"
+    )
+
+
 @functools.lru_cache(maxsize=8)
 def content_format(chat_template: str | None) -> Literal["string", "openai"]:
     """Whether a chat template reads message content as a string or as blocks.
 
     Follows vLLM's detection (``--chat-template-content-format auto``): a template
     that loops over a message's ``content`` reads blocks itself ("openai"); any
-    other template expects a string. A template that doesn't parse counts as
-    "string", as in vLLM.
+    other template expects a string. Like vLLM, the loop may filter the content
+    (``| selectattr(...)``) or go through a ``{% set %}`` alias of it. A template
+    that doesn't parse counts as "string", as in vLLM.
     """
     import jinja2
     from jinja2 import nodes
@@ -146,14 +162,12 @@ def content_format(chat_template: str | None) -> Literal["string", "openai"]:
         ast = env.parse(chat_template or "")
     except jinja2.TemplateSyntaxError:
         return "string"
-    for loop in ast.find_all(nodes.For):
-        target = loop.iter
-        if (isinstance(target, nodes.Getattr) and target.attr == "content") or (
-            isinstance(target, nodes.Getitem)
-            and isinstance(target.arg, nodes.Const)
-            and target.arg.value == "content"
-        ):
-            return "openai"
+    aliases: set[str] = set()
+    for assign in ast.find_all(nodes.Assign):  # in template order, so chains resolve
+        if isinstance(assign.target, nodes.Name) and _reads_content(assign.node, aliases):
+            aliases.add(assign.target.name)
+    if any(_reads_content(loop.iter, aliases) for loop in ast.find_all(nodes.For)):
+        return "openai"
     return "string"
 
 

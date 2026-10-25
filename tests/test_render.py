@@ -296,6 +296,21 @@ def test_template_that_reads_blocks_gets_them_unjoined(renderer):
             "{% for m in messages %}{% for b in m.content %}{% break %}{% endfor %}{% endfor %}",
             "openai",
         ),
+        (  # a filter on the loop, like Llama 3.2 Vision's
+            "{% for m in messages %}{% for b in m['content'] | selectattr('type', 'equalto',"
+            " 'text') %}{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (  # content aliased with set, then looped over
+            "{% for m in messages %}{% set parts = m.content %}{% for b in parts %}"
+            "{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (  # an alias that isn't looped over is still a string; other sets don't count
+            "{% set sep = '' %}{% for m in messages %}{% set c = m.content %}{{ c }}"
+            "{% for x in [sep] %}{% endfor %}{% endfor %}",
+            "string",
+        ),
         ("{% for m in messages %}{{ m.content", "string"),  # doesn't parse
         (None, "string"),
     ],

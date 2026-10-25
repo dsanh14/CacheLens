@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 from cachelens.analyze import AnalysisConfig, analyze
 from cachelens.cli import app
+from cachelens.records import RequestRecord, write_jsonl
 from cachelens.result import AnalysisResult
 from cachelens.synth import SynthConfig, generate, write_trace
 
@@ -154,3 +155,13 @@ def test_cli_analyze_reports_an_unloadable_tokenizer(tmp_path, trace):
     run = CliRunner().invoke(app, args)
     assert run.exit_code == 2, run.output
     assert "Invalid value" in run.output and "--tokenizer" in run.output
+
+
+def test_cli_analyze_reports_a_request_it_cannot_render(tmp_path):
+    image = [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}]
+    record = RequestRecord("img-1", None, "vllm", "m", [{"role": "user", "content": image}])
+    path = tmp_path / "trace.jsonl"
+    write_jsonl([record], path)
+    run = _cli(path, "-o", tmp_path / "r.json")
+    assert run.exit_code == 2, run.output
+    assert "Invalid value" in run.output and "img-1" in run.output

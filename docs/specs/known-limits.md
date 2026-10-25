@@ -1,0 +1,18 @@
+# Known limits
+
+**Status:** recorded by Diego, 2026-10-24. Keep these visible in the report and the final write-up until real-log results replace them (one partial update below).
+
+## The 1.000 classifier score is a benchmark limitation, not a result
+
+`docs/eval/classifier.md` shows 1.000 precision and recall for every class on held-out synthetic seeds (1000–1004). The leakage checks pass: analysis modules can't import the generator, and evaluation seeds are separate from test seeds. The score is still not evidence of real-world accuracy. The generator injects exactly one clean fault per template, which is the case the rules were designed for, so the evaluation mostly confirms that the classifier agrees with the generator's fault model.
+
+What would make it a result:
+
+- A harder synthetic generator: mixed faults per template, near-miss formats, noise.
+- A hand-labeled set of misses from a real log, tuned on a small split and reported on an untouched held-out split.
+
+## Template grouping "recovered exactly" is circular on synthetic data
+
+Inferred template groups match the synthetic templates exactly (`test_inferred_groups_match_synthetic_templates`, and the `inferred-groups` row of the classifier eval). That's circular: the same person designed both the generator's templates and the grouping heuristic (shared model + tool-name set + matching masked system-message edges). It has to be re-tested on the real log, where templates aren't known in advance and the heuristic's documented failure modes may show up: templates that share opening or closing boilerplate get merged, and a template whose head and tail both vary gets split.
+
+**Update, 2026-10-25:** the first real log ([`docs/eval/real-log.md`](../eval/real-log.md), 100 SWE-smith trajectories) is a non-circular check, and grouping held up: 6 inferred groups, each exactly one (model, system prompt) pair, covering two SWE-agent configurations we didn't design. That's one dataset with very distinct system prompts (77 vs 3,913 characters), so the merge and split failure modes above are still untested.

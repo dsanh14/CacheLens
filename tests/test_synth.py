@@ -188,6 +188,8 @@ def test_variant_prompts_are_distinct_even_with_one_word_instructions():
     # With one-word bodies, two replacements can draw the same word; every variant
     # label must still point at a different prompt.
     config = SynthConfig(instruction_words=(1, 1))
-    for seed in range(3000):  # 1-word collisions happen ~1 in 200 seeds (first at 360)
+    # 1-word collisions happen ~1 in 200 seeds (17 here without the retry, first at
+    # 2035). Seeds 1000-1999 are reserved for the classifier evaluation.
+    for seed in range(2000, 5000):
         template = _make_template(0, "template_variant", "Atlas", config, random.Random(seed))
         assert len(set(template.instructions)) == len(template.instructions), seed

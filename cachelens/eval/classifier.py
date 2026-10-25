@@ -5,9 +5,10 @@ Ground truth for a missed request: ``cold_start`` if it is the first request of 
 a clean template has no injected cause: it is scored against ``evicted`` when the
 cache is bounded (the only way it can happen) and ``unknown`` otherwise.
 
-Leakage guards: evaluation seeds (``EVAL_SEEDS``) never overlap development and
-test seeds (< ``DEV_SEED_LIMIT``); the analysis modules never import the
-generator or this module, and receive only the records, never the labels.
+Leakage guards: seeds in ``EVAL_SEED_RANGE`` are reserved for this evaluation, and
+a runtime check in ``tests/conftest.py`` fails any test that seeds the generator
+or a ``random.Random`` with one; the analysis modules never import the generator
+or this module, and receive only the records, never the labels.
 Classifier thresholds are fixed constants in ``classify.py``, not fit here.
 
 Stress conditions change what the generator controls (template ids withheld,
@@ -30,7 +31,7 @@ from cachelens.analyze import AnalysisConfig, analyze
 from cachelens.render import DEFAULT_TOKENIZER_ID, Renderer
 from cachelens.synth import SynthConfig, SynthTrace, generate
 
-DEV_SEED_LIMIT = 100
+EVAL_SEED_RANGE = range(1000, 2000)  # reserved: no test or development run uses these
 EVAL_SEEDS = (1000, 1001, 1002, 1003, 1004)
 MAIN_CAUSES = ("schema_ordering", "dynamic_field", "retrieval_placement", "template_variant")
 LABELS = (*MAIN_CAUSES, "cold_start", "below_block", "evicted", "unknown")
@@ -181,7 +182,8 @@ def render_markdown(
         "",
         f"- CacheLens {cachelens.__version__}; tokenizer `{tokenizer_id}`.",
         f"- Held-out evaluation seeds: {', '.join(map(str, seeds))} "
-        f"(development and test seeds are < {DEV_SEED_LIMIT}).",
+        f"(seeds {EVAL_SEED_RANGE.start}-{EVAL_SEED_RANGE.stop - 1} are reserved for "
+        "evaluation; tests can't use them).",
         "- Each condition: per seed, a synthetic trace with the default fault mix "
         "(equal weights over clean and the four faults), analyzed with the vLLM rule set.",
         "- Only simulated misses are scored. Truth is `cold_start` for each template's first "
@@ -239,8 +241,11 @@ def main() -> None:
     parser.add_argument("--tokenizer", default=DEFAULT_TOKENIZER_ID)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(EVAL_SEEDS))
     args = parser.parse_args()
-    if min(args.seeds) < DEV_SEED_LIMIT:
-        parser.error(f"evaluation seeds must be >= {DEV_SEED_LIMIT} to stay held out")
+    if any(seed not in EVAL_SEED_RANGE for seed in args.seeds):
+        parser.error(
+            f"evaluation seeds must be in {EVAL_SEED_RANGE.start}-{EVAL_SEED_RANGE.stop - 1}, "
+            "the range reserved for evaluation"
+        )
     renderer = Renderer(args.tokenizer)
     results = [run_condition(c, args.seeds, args.tokenizer, renderer) for c in CONDITIONS]
     args.out.write_text(render_markdown(results, args.seeds, args.tokenizer))

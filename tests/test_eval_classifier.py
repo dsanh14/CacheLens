@@ -1,10 +1,12 @@
 import ast
+import random
 from pathlib import Path
 
+import pytest
 from conftest import TINY_TOKENIZER
 
 from cachelens.eval.classifier import (
-    DEV_SEED_LIMIT,
+    EVAL_SEED_RANGE,
     EVAL_SEEDS,
     Condition,
     metrics,
@@ -44,11 +46,11 @@ def test_truth_is_cold_start_for_each_templates_first_request():
 def test_small_eval_runs_and_renders(renderer):
     condition = Condition("tiny", "smoke test", n_requests=60, n_templates=5,
                           instruction_words=(40, 80))  # fmt: skip
-    result = run_condition(condition, seeds=(1000,), tokenizer_id=TINY_TOKENIZER,
+    result = run_condition(condition, seeds=(7,), tokenizer_id=TINY_TOKENIZER,
                            renderer=renderer)  # fmt: skip
     assert result.pairs
-    text = render_markdown([result], seeds=(1000,), tokenizer_id=TINY_TOKENIZER)
-    assert "| class |" in text and "Confusion matrix" in text and "1000" in text
+    text = render_markdown([result], seeds=(7,), tokenizer_id=TINY_TOKENIZER)
+    assert "| class |" in text and "Confusion matrix" in text and "seeds: 7 " in text
 
 
 # Leakage checks: the classifier can't see the generator or the labels.
@@ -71,34 +73,23 @@ def test_analysis_modules_never_import_the_generator_or_eval():
         assert not any(name.startswith(("cachelens.synth", "cachelens.eval")) for name in imported)
 
 
-def _trace_seeds(source: str) -> list[object]:
-    """Literal ``seed=`` arguments in ``source``, except dataset sampling.
-
-    ``fetch.<fn>(seed=...)`` picks SWE-smith rows (pinned in ``sample.json``), not
-    synthetic traces, so it can't leak into the classifier evaluation.
-    """
-    seeds = []
-    for call in ast.walk(ast.parse(source)):
-        if not isinstance(call, ast.Call):
-            continue
-        func = call.func
-        if isinstance(func, ast.Attribute) and getattr(func.value, "id", None) == "fetch":
-            continue
-        seeds += [
-            kw.value.value
-            for kw in call.keywords
-            if kw.arg == "seed" and isinstance(kw.value, ast.Constant)
-        ]
-    return seeds
+# Runtime guard (tests/conftest.py): no test may seed the generator or a
+# random.Random with a reserved evaluation seed, however the seed is computed.
 
 
-def test_eval_seeds_are_disjoint_from_development_seeds():
-    assert min(EVAL_SEEDS) >= DEV_SEED_LIMIT
-    for test_file in Path(__file__).parent.glob("test_*.py"):
-        for seed in _trace_seeds(test_file.read_text()):
-            assert seed < DEV_SEED_LIMIT, test_file.name
+def test_eval_seeds_are_reserved():
+    assert all(seed in EVAL_SEED_RANGE for seed in EVAL_SEEDS)
 
 
-def test_seed_check_skips_only_dataset_sampling():
-    source = "generate(SynthConfig(seed=1000))\nfetch.choose_rows(seed=146)"
-    assert _trace_seeds(source) == [1000]
+@pytest.mark.parametrize("seed", [EVAL_SEED_RANGE.start, EVAL_SEED_RANGE.stop - 1])
+def test_tests_cannot_use_an_evaluation_seed(seed):
+    with pytest.raises(pytest.fail.Exception, match="reserved"):
+        random.Random(seed)
+    with pytest.raises(pytest.fail.Exception, match="reserved"):
+        SynthConfig(seed=seed)
+
+
+def test_tests_can_use_seeds_outside_the_reserved_range():
+    for seed in (0, EVAL_SEED_RANGE.start - 1, EVAL_SEED_RANGE.stop):
+        random.Random(seed)
+        SynthConfig(seed=seed)

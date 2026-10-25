@@ -71,10 +71,34 @@ def test_analysis_modules_never_import_the_generator_or_eval():
         assert not any(name.startswith(("cachelens.synth", "cachelens.eval")) for name in imported)
 
 
+def _trace_seeds(source: str) -> list[object]:
+    """Literal ``seed=`` arguments in ``source``, except dataset sampling.
+
+    ``fetch.<fn>(seed=...)`` picks SWE-smith rows (pinned in ``sample.json``), not
+    synthetic traces, so it can't leak into the classifier evaluation.
+    """
+    seeds = []
+    for call in ast.walk(ast.parse(source)):
+        if not isinstance(call, ast.Call):
+            continue
+        func = call.func
+        if isinstance(func, ast.Attribute) and getattr(func.value, "id", None) == "fetch":
+            continue
+        seeds += [
+            kw.value.value
+            for kw in call.keywords
+            if kw.arg == "seed" and isinstance(kw.value, ast.Constant)
+        ]
+    return seeds
+
+
 def test_eval_seeds_are_disjoint_from_development_seeds():
     assert min(EVAL_SEEDS) >= DEV_SEED_LIMIT
     for test_file in Path(__file__).parent.glob("test_*.py"):
-        for node in ast.walk(ast.parse(test_file.read_text())):
-            literal = isinstance(node, ast.keyword) and isinstance(node.value, ast.Constant)
-            if literal and node.arg == "seed":
-                assert node.value.value < DEV_SEED_LIMIT, test_file.name
+        for seed in _trace_seeds(test_file.read_text()):
+            assert seed < DEV_SEED_LIMIT, test_file.name
+
+
+def test_seed_check_skips_only_dataset_sampling():
+    source = "generate(SynthConfig(seed=1000))\nfetch.choose_rows(seed=146)"
+    assert _trace_seeds(source) == [1000]

@@ -5,7 +5,7 @@ finder, and (via ``chat_template_hash``) the vLLM replay must all agree on it.
 
 Rendering follows what vLLM's chat endpoint does for Qwen-style models: join a
 message's text-only content blocks into one string when the template expects
-string content (``template_messages``, ``content_format``), apply
+string content (``template_messages``; see ``chat_format``), apply
 the model's chat template with Hugging Face ``apply_chat_template(...,
 tokenize=False, add_generation_prompt=True)``, then tokenize the text without
 adding special tokens (https://huggingface.co/docs/transformers/main/en/chat_templating).
@@ -30,6 +30,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from cachelens.chat_format import ContentFormat, content_format
 from cachelens.records import RequestRecord
 
 DEFAULT_TOKENIZER_ID = "Qwen/Qwen2.5-0.5B-Instruct"  # pending Marc's replay model choice
@@ -129,50 +130,8 @@ def _join_text_blocks(content: Any) -> Any:
     return content
 
 
-def _reads_content(node: Any, aliases: set[str]) -> bool:
-    """Whether ``node`` is ``x.content``, ``x['content']`` or an alias, maybe filtered."""
-    from jinja2 import nodes
-
-    while isinstance(node, nodes.Filter | nodes.Test):  # message.content | selectattr(...)
-        node = node.node
-    if isinstance(node, nodes.Name):
-        return node.name in aliases
-    return (isinstance(node, nodes.Getattr) and node.attr == "content") or (
-        isinstance(node, nodes.Getitem)
-        and isinstance(node.arg, nodes.Const)
-        and node.arg.value == "content"
-    )
-
-
-@functools.lru_cache(maxsize=8)
-def content_format(chat_template: str | None) -> Literal["string", "openai"]:
-    """Whether a chat template reads message content as a string or as blocks.
-
-    Follows vLLM's detection (``--chat-template-content-format auto``): a template
-    that loops over a message's ``content`` reads blocks itself ("openai"); any
-    other template expects a string. Like vLLM, the loop may filter the content
-    (``| selectattr(...)``) or go through a ``{% set %}`` alias of it. A template
-    that doesn't parse counts as "string", as in vLLM.
-    """
-    import jinja2
-    from jinja2 import nodes
-
-    env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
-    try:
-        ast = env.parse(chat_template or "")
-    except jinja2.TemplateSyntaxError:
-        return "string"
-    aliases: set[str] = set()
-    for assign in ast.find_all(nodes.Assign):  # in template order, so chains resolve
-        if isinstance(assign.target, nodes.Name) and _reads_content(assign.node, aliases):
-            aliases.add(assign.target.name)
-    if any(_reads_content(loop.iter, aliases) for loop in ast.find_all(nodes.For)):
-        return "openai"
-    return "string"
-
-
 def template_messages(
-    messages: Sequence[dict[str, Any]], fmt: Literal["string", "openai"] = "string"
+    messages: Sequence[dict[str, Any]], fmt: ContentFormat = "string"
 ) -> list[dict[str, Any]]:
     """What the chat template sees.
 

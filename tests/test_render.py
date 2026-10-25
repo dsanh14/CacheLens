@@ -6,8 +6,9 @@ from conftest import TINY_TOKENIZER
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from cachelens.chat_format import content_format
 from cachelens.records import RequestRecord
-from cachelens.render import Renderer, content_format, content_placeholder, locate_segments
+from cachelens.render import Renderer, content_placeholder, locate_segments
 
 TOOLS = [
     {"type": "function", "function": {"name": "search", "parameters": {"q": "str"}}},
@@ -283,11 +284,33 @@ def test_template_that_reads_blocks_gets_them_unjoined(renderer):
     assert not rendered.segments[0].mapped  # block content isn't located
 
 
+# Passes content to a macro whose parameter has another name, then loops over it.
+MACRO_READS_BLOCKS = (
+    "{%- macro render_parts(parts) %}{%- for block in parts %}{{- '[' + block.text + ']' }}"
+    "{%- endfor %}{%- endmacro %}"
+    "{%- for message in messages %}{{- '<|im_start|>' + message.role + '\\n' }}"
+    "{%- if message.content is string %}{{- message.content }}"
+    "{%- else %}{{- render_parts(message.content) }}{%- endif %}"
+    "{{- '<|im_end|>\\n' }}{%- endfor %}"
+)
+
+
+def test_macro_that_reads_blocks_gets_them_unjoined(renderer):
+    reading = Renderer(TINY_TOKENIZER)
+    reading.tokenizer.chat_template = MACRO_READS_BLOCKS
+    blocks = [{"type": "text", "text": "Hello"}, {"type": "text", "text": "world"}]
+    rendered = reading.render(make_record([{"role": "user", "content": blocks}]))
+    assert "[Hello][world]" in rendered.text
+
+
+# Expected formats are what vLLM's detection gives (vllm/renderers/hf.py), including
+# where it is a heuristic: CacheLens should render what vLLM renders.
 @pytest.mark.parametrize(
     ("template", "expected"),
     [
         (SKIPS_EMPTY, "string"),
         (READS_BLOCKS, "openai"),
+        (MACRO_READS_BLOCKS, "openai"),
         (
             "{% for m in messages %}{% for b in m.content %}{{ b.text }}{% endfor %}{% endfor %}",
             "openai",
@@ -301,19 +324,58 @@ def test_template_that_reads_blocks_gets_them_unjoined(renderer):
             " 'text') %}{{ b.text }}{% endfor %}{% endfor %}",
             "openai",
         ),
-        (  # content aliased with set, then looped over
-            "{% for m in messages %}{% set parts = m.content %}{% for b in parts %}"
+        (  # messages through an alias, like Llama's loop_messages
+            "{% set loop_messages = messages[1:] %}{% for m in loop_messages %}"
+            "{% for b in m.content %}{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (  # messages reassigned to itself
+            "{% set messages = messages[1:] %}{% for m in messages %}"
+            "{% for b in m.content %}{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (  # messages through a namespace, by keyword and by attribute assignment
+            "{% set ns = namespace(msgs=messages, rest=none) %}{% set ns.rest = ns.msgs %}"
+            "{% for m in ns.rest %}{% for b in m.content %}{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (  # a loop over messages that unpacks: vLLM gives up and assumes strings
+            "{% for a, m in messages %}{% for b in m.content %}{% endfor %}{% endfor %}",
+            "string",
+        ),
+        (  # content passed to a macro by keyword
+            "{% macro r(prefix, parts) %}{% for b in parts %}{{ b.text }}{% endfor %}"
+            "{% endmacro %}{% for m in messages %}{{ r('', parts=m['content']) }}{% endfor %}",
+            "openai",
+        ),
+        (  # a macro loop over something other than content
+            "{% macro r(items) %}{% for i in items %}{{ i }}{% endfor %}{% endmacro %}"
+            "{% for m in messages %}{{ r(m.tool_calls) }}{{ m.content.strip() }}{% endfor %}",
+            "string",
+        ),
+        (  # a variable named content, set from the message
+            "{% for m in messages %}{% set content = m.content %}{% for b in content %}"
             "{{ b.text }}{% endfor %}{% endfor %}",
             "openai",
         ),
-        (  # an alias that isn't looped over is still a string; other sets don't count
-            "{% set sep = '' %}{% for m in messages %}{% set c = m.content %}{{ c }}"
-            "{% for x in [sep] %}{% endfor %}{% endfor %}",
+        (  # vLLM doesn't follow other alias names, so it joins blocks here too
+            "{% for m in messages %}{% set parts = m.content %}{% for b in parts %}"
+            "{{ b.text }}{% endfor %}{% endfor %}",
             "string",
+        ),
+        (  # a loop over content that isn't a message's
+            "{% for t in tools %}{% for x in t.content %}{% endfor %}{% endfor %}"
+            "{% for m in messages %}{{ m.content }}{% endfor %}",
+            "string",
+        ),
+        (  # {% generation %} is a Hugging Face template tag; it must still parse
+            "{% for m in messages %}{% generation %}{% for b in m.content %}{{ b.text }}"
+            "{% endfor %}{% endgeneration %}{% endfor %}",
+            "openai",
         ),
         ("{% for m in messages %}{{ m.content", "string"),  # doesn't parse
         (None, "string"),
     ],
 )
-def test_content_format_detects_templates_that_loop_over_content(template, expected):
+def test_content_format_matches_vllm_detection(template, expected):
     assert content_format(template) == expected

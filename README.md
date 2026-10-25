@@ -69,6 +69,18 @@ The first run downloads the tokenizer (not the model) from Hugging Face. After t
 
 To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md). The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
 
+### Real logs
+
+To try CacheLens on real agent traffic, fetch a fixed sample of 100 [SWE-smith trajectories](https://huggingface.co/datasets/SWE-bench/SWE-smith-trajectories) (MIT license) and convert it to Contract 1, with one request per model call:
+
+```sh
+uv run python -m scripts.swe_smith.fetch
+uv run python -m scripts.swe_smith.convert data/swe-smith/rows.jsonl data/swe-smith/trace.jsonl
+uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.json
+```
+
+The fetch is about 52 MB and needs network access. The converted log is about 250 MB, and the analysis takes about 80 s and 8 GB of memory. Fetched and converted files go under `data/`, which git ignores. Results and caveats are in [`docs/eval/real-log.md`](docs/eval/real-log.md).
+
 ## Development
 
 ```sh

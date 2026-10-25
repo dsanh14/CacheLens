@@ -7,7 +7,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from cachelens.records import RequestRecord
-from cachelens.render import Renderer, content_placeholder, locate_segments
+from cachelens.render import Renderer, content_format, content_placeholder, locate_segments
 
 TOOLS = [
     {"type": "function", "function": {"name": "search", "parameters": {"q": "str"}}},
@@ -262,3 +262,43 @@ def test_content_the_template_cannot_render_raises_a_clear_error(renderer):
     record = make_record([{"role": "user", "content": image}], request_id="img-1")
     with pytest.raises(ValueError, match=r"img-1.*chat template"):
         renderer.render(record)
+
+
+# Reads content blocks itself, like multimodal templates; vLLM passes such a
+# template the blocks unchanged instead of joining them.
+READS_BLOCKS = (
+    "{%- for message in messages %}{{- '<|im_start|>' + message.role + '\\n' }}"
+    "{%- if message.content is string %}{{- message.content }}"
+    "{%- else %}{%- for block in message['content'] %}{{- '[' + block.text + ']' }}"
+    "{%- endfor %}{%- endif %}{{- '<|im_end|>\\n' }}{%- endfor %}"
+)
+
+
+def test_template_that_reads_blocks_gets_them_unjoined(renderer):
+    reading = Renderer(TINY_TOKENIZER)
+    reading.tokenizer.chat_template = READS_BLOCKS
+    blocks = [{"type": "text", "text": "Hello"}, {"type": "text", "text": "world"}]
+    rendered = reading.render(make_record([{"role": "user", "content": blocks}]))
+    assert "[Hello][world]" in rendered.text
+    assert not rendered.segments[0].mapped  # block content isn't located
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        (SKIPS_EMPTY, "string"),
+        (READS_BLOCKS, "openai"),
+        (
+            "{% for m in messages %}{% for b in m.content %}{{ b.text }}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        (
+            "{% for m in messages %}{% for b in m.content %}{% break %}{% endfor %}{% endfor %}",
+            "openai",
+        ),
+        ("{% for m in messages %}{{ m.content", "string"),  # doesn't parse
+        (None, "string"),
+    ],
+)
+def test_content_format_detects_templates_that_loop_over_content(template, expected):
+    assert content_format(template) == expected

@@ -4,7 +4,8 @@ This is the single rendering path for CacheLens: the simulator, the divergence
 finder, and (via ``chat_template_hash``) the vLLM replay must all agree on it.
 
 Rendering follows what vLLM's chat endpoint does for Qwen-style models: join a
-message's text-only content blocks into one string (``template_messages``), apply
+message's text-only content blocks into one string when the template expects
+string content (``template_messages``, ``content_format``), apply
 the model's chat template with Hugging Face ``apply_chat_template(...,
 tokenize=False, add_generation_prompt=True)``, then tokenize the text without
 adding special tokens (https://huggingface.co/docs/transformers/main/en/chat_templating).
@@ -128,12 +129,45 @@ def _join_text_blocks(content: Any) -> Any:
     return content
 
 
-def template_messages(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """What the chat template sees: text-only block lists joined with newlines.
+@functools.lru_cache(maxsize=8)
+def content_format(chat_template: str | None) -> Literal["string", "openai"]:
+    """Whether a chat template reads message content as a string or as blocks.
 
-    vLLM's OpenAI-compatible server does the same before applying a chat template
-    that expects string content. Any other content is passed through unchanged.
+    Follows vLLM's detection (``--chat-template-content-format auto``): a template
+    that loops over a message's ``content`` reads blocks itself ("openai"); any
+    other template expects a string. A template that doesn't parse counts as
+    "string", as in vLLM.
     """
+    import jinja2
+    from jinja2 import nodes
+
+    env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
+    try:
+        ast = env.parse(chat_template or "")
+    except jinja2.TemplateSyntaxError:
+        return "string"
+    for loop in ast.find_all(nodes.For):
+        target = loop.iter
+        if (isinstance(target, nodes.Getattr) and target.attr == "content") or (
+            isinstance(target, nodes.Getitem)
+            and isinstance(target.arg, nodes.Const)
+            and target.arg.value == "content"
+        ):
+            return "openai"
+    return "string"
+
+
+def template_messages(
+    messages: Sequence[dict[str, Any]], fmt: Literal["string", "openai"] = "string"
+) -> list[dict[str, Any]]:
+    """What the chat template sees.
+
+    For a template that expects strings, text-only block lists are joined with
+    newlines, as vLLM's OpenAI-compatible server does. A template that reads
+    blocks itself gets them unchanged. Any other content is passed through.
+    """
+    if fmt == "openai":
+        return list(messages)
     return [{**m, "content": _join_text_blocks(m["content"])} if "content" in m else m
             for m in messages]  # fmt: skip
 
@@ -258,7 +292,7 @@ class Renderer:
             ) from exc
 
     def render(self, record: RequestRecord) -> RenderedPrompt:
-        messages = template_messages(record.messages)
+        messages = template_messages(record.messages, content_format(self.tokenizer.chat_template))
         text = self._apply_template(record, messages)
         skeleton = self._apply_template(record, skeleton_messages(messages))
         encoded = self.tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)

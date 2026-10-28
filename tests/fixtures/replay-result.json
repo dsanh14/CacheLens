@@ -1,0 +1,41 @@
+{
+  "variant": "original",
+  "trials": 3,
+  "provenance": "fixture",
+  "engine_info": {
+    "block_size": 16,
+    "chat_template_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tokenizer_id": "fixture/tokenizer",
+    "revision": "fixture-v1"
+  },
+  "metrics_delta": {
+    "prefix_cache_queries": 240,
+    "prefix_cache_hits": 48
+  },
+  "requests": [
+    {
+      "request_id": "a",
+      "ttft_s": 0.2,
+      "output_text": "answer a",
+      "prompt_tokens": 32,
+      "cached_tokens": 0,
+      "ttft_trials_s": [
+        0.3,
+        0.1,
+        0.2
+      ]
+    },
+    {
+      "request_id": "b",
+      "ttft_s": 0.1,
+      "output_text": "answer b",
+      "prompt_tokens": 48,
+      "cached_tokens": 16,
+      "ttft_trials_s": [
+        0.05,
+        0.15,
+        0.1
+      ]
+    }
+  ]
+}

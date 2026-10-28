@@ -1,7 +1,8 @@
 """The analysis pipeline: records in, ``AnalysisResult`` out.
 
 order → render → group → simulate → find divergences → classify misses →
-per-request and per-template stats. Every number produced here is ``simulated``.
+per-request and per-template stats → restructuring plan. Every number produced
+here is ``simulated``.
 """
 
 from __future__ import annotations
@@ -16,12 +17,14 @@ from cachelens.divergence import DivergenceFinding, find_divergences
 from cachelens.grouping import TemplateAssignment, assign_templates
 from cachelens.records import RequestRecord
 from cachelens.render import DEFAULT_TOKENIZER_ID, RenderedPrompt, Renderer
+from cachelens.restructure import restructure
 from cachelens.result import (
     AnalysisResult,
     CacheStats,
     CauseSummary,
     Divergence,
     Miss,
+    Recommendation,
     RequestOutcome,
     RunMetadata,
     TemplateSummary,
@@ -178,6 +181,22 @@ def analyze(
     for a in analyzed:
         by_template[a.template.template_id].append(a)
 
+    template_stats = {tid: _stats(group) for tid, group in by_template.items()}
+    restructuring = restructure(
+        [a.record for a in analyzed], [a.template.template_id for a in analyzed], misses
+    )
+    recommendations = [
+        Recommendation(
+            template_id=tid,
+            steps=steps,
+            before=template_stats[tid],
+            after=None,
+            example_request_id=None,
+            prompt_diff=None,
+        )
+        for tid, steps in sorted(restructuring.steps.items())
+    ]
+
     segments = [s for a in analyzed for s in a.rendered.segments]
     unmapped = sum(not s.mapped for s in segments)
     return AnalysisResult(
@@ -198,7 +217,7 @@ def analyze(
             TemplateSummary(
                 template_id=tid,
                 template_id_source=group[0].template.source,
-                stats=_stats(group),
+                stats=template_stats[tid],
                 top_causes=_top_causes(misses_by_template[tid]),
             )
             for tid, group in sorted(by_template.items())
@@ -217,4 +236,5 @@ def analyze(
             for a in analyzed
         ],
         misses=misses,
+        recommendations=recommendations,
     )

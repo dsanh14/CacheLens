@@ -1,0 +1,170 @@
+import copy
+import json
+
+import pytest
+from conftest import TINY_TOKENIZER
+
+from cachelens.analyze import AnalysisConfig, analyze
+from cachelens.records import RequestRecord
+from cachelens.restructure import format_plan, restructure
+from cachelens.result import AnalysisResult
+from cachelens.synth import SynthConfig, generate
+
+B = 16
+CONFIG = AnalysisConfig(tokenizer_id=TINY_TOKENIZER, block_size=B)
+STATIC = "Follow the support policy carefully and answer politely. " * 6
+FAULT_RULES = {
+    "dynamic_field": ("move_dynamic_field_late", True),
+    "retrieval_placement": ("move_retrieved_content_late", True),
+    "schema_ordering": ("canonical_tool_order", True),
+    "template_variant": ("consolidate_template_variants", False),
+}
+
+
+def rec(i, system, *, tools=None, user=None, final_role="user", template="t"):
+    return RequestRecord(
+        request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+        messages=[{"role": "system", "content": system},
+                  {"role": final_role, "content": user or f"Question number {i}?"}],
+        tools=tools, template_id=template,
+    )  # fmt: skip
+
+
+def tool(name, **params):
+    return {"type": "function", "function": {"name": name, "parameters": params}}
+
+
+def same(a: RequestRecord, b: RequestRecord) -> bool:
+    """Equal including JSON key order, which == on dicts ignores."""
+    return json.dumps(a.to_dict()) == json.dumps(b.to_dict())
+
+
+def run(records, renderer):
+    result = analyze(records, CONFIG, renderer)
+    order = {r.request_id: r for r in records}
+    ordered = [order[o.request_id] for o in result.requests]
+    templates = [o.template_id for o in result.requests]
+    return result, restructure(ordered, templates, result.misses)
+
+
+# --- On synthetic traces: one rule per injected fault --------------------------
+
+
+@pytest.fixture(scope="module")
+def trace():
+    return generate(SynthConfig(n_requests=100, n_templates=5, seed=7,
+                                instruction_words=(40, 80)))  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def synth_run(trace, renderer):
+    return run(list(trace.records), renderer)
+
+
+def test_each_fault_gets_its_rule(trace, synth_run):
+    result, _ = synth_run
+    fault_of = {lab.template_id: lab.fault for lab in trace.labels}
+    recs = {r.template_id: r for r in result.recommendations}
+    for template_id, fault in fault_of.items():
+        if fault == "clean":
+            assert template_id not in recs
+            continue
+        rule, applied = FAULT_RULES[fault]
+        assert [(s.rule, s.applied) for s in recs[template_id].steps] == [(rule, applied)]
+
+
+def test_clean_and_advice_only_templates_are_left_unchanged(trace, synth_run):
+    _, restructuring = synth_run
+    fault_of = {lab.request_id: lab.fault for lab in trace.labels}
+    by_id = {r.request_id: r for r in trace.records}
+    for new in restructuring.records:
+        if fault_of[new.request_id] in ("clean", "template_variant"):
+            assert same(new, by_id[new.request_id])
+
+
+def test_result_carries_the_plan(synth_run):
+    result, _ = synth_run
+    AnalysisResult.model_validate_json(result.model_dump_json())
+    stats = {t.template_id: t.stats for t in result.templates}
+    for recommendation in result.recommendations:
+        assert recommendation.before == stats[recommendation.template_id]
+
+
+def test_human_readable_plan_names_every_step(synth_run):
+    result, _ = synth_run
+    text = format_plan(result.recommendations)
+    for recommendation in result.recommendations:
+        assert recommendation.template_id in text
+        for step in recommendation.steps:
+            assert step.detail in text
+    assert "not applied" in text.lower()
+
+
+def test_no_recommendations_means_an_explicit_plan():
+    assert "No restructuring" in format_plan([])
+
+
+# --- Transformations -----------------------------------------------------------
+
+
+def test_dynamic_field_line_moves_to_the_final_user_message(renderer):
+    records = [rec(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}") for i in range(3)]
+    _, restructuring = run(records, renderer)
+    new = restructuring.records[1]
+    assert new.messages[0]["content"] == f"Header.\n\n{STATIC}"
+    assert new.messages[1]["content"] == "Now: 2026-10-24T10:01:00Z\n\nQuestion number 1?"
+    assert {r.messages[0]["content"] for r in restructuring.records} == {f"Header.\n\n{STATIC}"}
+
+
+def test_retrieved_block_moves_with_its_heading(renderer):
+    docs = [f"[Doc {i}] Document {i} explains topic {i} in depth. " * 8 for i in range(6)]
+    records = [rec(i, f"Header.\n\nRelevant documents:\n{docs[i]}\n{docs[i + 1]}\n\n{STATIC}")
+               for i in range(5)]  # fmt: skip
+    _, restructuring = run(records, renderer)
+    steps = restructuring.steps["t"]
+    assert [s.rule for s in steps] == ["move_retrieved_content_late"]
+    new = restructuring.records[2]
+    assert new.messages[0]["content"] == f"Header.\n\n{STATIC}"
+    assert new.messages[1]["content"] == (
+        f"Relevant documents:\n{docs[2]}\n{docs[3]}\n\nQuestion number 2?"
+    )
+
+
+def test_tools_get_one_canonical_serialization(renderer):
+    a = tool("alpha", x=1, y=2)
+    b = {"function": {"parameters": {"z": 3}, "name": "beta"}, "type": "function"}
+    records = [rec(0, STATIC, tools=[a, b]), rec(1, STATIC, tools=[b, a]),
+               rec(2, STATIC, tools=[a, b])]  # fmt: skip
+    _, restructuring = run(records, renderer)
+    assert [s.rule for s in restructuring.steps["t"]] == ["canonical_tool_order"]
+    serialized = {json.dumps(r.tools) for r in restructuring.records}
+    assert len(serialized) == 1
+    assert [t["function"]["name"] for t in restructuring.records[0].tools] == ["alpha", "beta"]
+    assert list(restructuring.records[0].tools[1]) == ["function", "type"]
+
+
+def test_move_without_a_user_final_message_is_not_applied(renderer):
+    records = [rec(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}", final_role="tool")
+               for i in range(3)]  # fmt: skip
+    _, restructuring = run(records, renderer)
+    [step] = restructuring.steps["t"]
+    assert step.rule == "move_dynamic_field_late"
+    assert not step.applied
+    assert "not applied" in step.detail.lower()
+    assert all(same(a, b) for a, b in zip(restructuring.records, records, strict=True))
+
+
+def test_input_records_are_never_modified(renderer):
+    records = [rec(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}",
+                   tools=[tool("b"), tool("a")] if i % 2 else [tool("a"), tool("b")])
+               for i in range(4)]  # fmt: skip
+    snapshot = copy.deepcopy(records)
+    _, restructuring = run(records, renderer)
+    assert all(same(a, b) for a, b in zip(records, snapshot, strict=True))
+    assert not all(same(a, b) for a, b in zip(restructuring.records, records, strict=True))
+
+
+def test_plan_is_deterministic(trace, renderer, synth_run):
+    _, first = synth_run
+    _, second = run(list(trace.records), renderer)
+    assert first == second

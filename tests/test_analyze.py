@@ -165,3 +165,26 @@ def test_cli_analyze_reports_a_request_it_cannot_render(tmp_path):
     run = _cli(path, "-o", tmp_path / "r.json")
     assert run.exit_code == 2, run.output
     assert "Invalid value" in run.output and "img-1" in run.output
+
+
+def test_cli_analyze_writes_a_readable_plan(tmp_path, trace):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    plan = tmp_path / "plan.txt"
+    run = _cli(path, "-o", tmp_path / "r.json", "--plan", plan)
+    assert run.exit_code == 0, run.output
+    parsed = AnalysisResult.model_validate_json((tmp_path / "r.json").read_text())
+    assert parsed.recommendations
+    text = plan.read_text()
+    assert all(r.template_id in text for r in parsed.recommendations)
+    assert f"wrote {plan}" in run.output
+
+
+def test_cli_analyze_refuses_to_write_the_plan_over_its_input(tmp_path, trace):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    before = path.read_text()
+    run = _cli(path, "-o", tmp_path / "r.json", "--plan", path)
+    assert run.exit_code == 2, run.output
+    assert path.read_text() == before
+    assert not (tmp_path / "r.json").exists()

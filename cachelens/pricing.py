@@ -12,6 +12,7 @@ provider's own caching rules, so a cost shows the size of a saving, not a quote.
 
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass
 from datetime import date
@@ -44,14 +45,16 @@ def _price(key: str, entry: object) -> Price:
         raise fail(f"missing field(s): {', '.join(missing)}")
     for field in _FIELDS[:2]:
         value = entry[field]
-        if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        if isinstance(value, bool) or not isinstance(value, int | float):
             raise fail(f"{field} must be a number >= 0, got {value!r}")
+        if not math.isfinite(value) or value < 0:
+            raise fail(f"{field} must be a finite number >= 0, got {value!r}")
     if entry["cached_input_usd_per_mtok"] > entry["uncached_input_usd_per_mtok"]:
         raise fail("cached input can't cost more than uncached input")
     url = entry["source_url"]
     if not isinstance(url, str) or not url.startswith(("https://", "http://")):
         raise fail(f"source_url must be an http(s) URL, got {url!r}")
-    if not isinstance(entry["as_of"], date):
+    if type(entry["as_of"]) is not date:  # a TOML datetime is a date subclass
         raise fail(f"as_of must be a TOML date such as 2026-10-28, got {entry['as_of']!r}")
     return Price(
         key=key,
@@ -66,6 +69,8 @@ def load_pricing(path: str | Path = DEFAULT_PRICING_PATH) -> dict[str, Price]:
     """Prices by key, from the ``[prices."<key>"]`` tables of a TOML file."""
     with Path(path).open("rb") as fh:
         table = tomllib.load(fh).get("prices", {})
+    if not isinstance(table, dict):
+        raise ValueError(f'"prices" must be a table of [prices."<key>"] entries, got {table!r}')
     return {key: _price(key, entry) for key, entry in table.items()}
 
 

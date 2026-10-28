@@ -2,6 +2,20 @@
 
 Versioned prompts for agent-assisted work on CacheLens. Newest first.
 
+## linear-mcp-smoke-v1 — 2026-10-27 (Codex/Claude Code for Marc)
+
+File: prompts/linear-mcp-smoke-v1.md. Exact prompt executed through authenticated
+Claude Code for CAC-13: read the target ticket, search before creating at most
+one clearly named smoke issue, fetch, cancel, and verify. The fixed team/date
+label is a session snapshot; a rerun must report reuse honestly.
+
+**Why:** a working connector in one client does not prove another client's
+read/write access. The actual native trace created CAC-48 and cleaned it up.
+The assistant batched its last cancel/fetch despite the requested order, so a
+separate read-only native invocation confirmed the final state after the first
+process ended. Future prompts should require separate dependent tool turns;
+passing backend state is not proof that the assistant followed every step.
+
 ## infra-c1-v1 — 2026-10-27 (prepared by Codex for Marc)
 
 File: `prompts/infra-c1-v1.md`. Reusable codification of this C1 session's

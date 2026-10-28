@@ -102,7 +102,7 @@ def complete(prompt: list[int]) -> tuple[float, int]:
         URL + "/v1/completions", json.dumps(payload).encode(), {"Content-Type": "application/json"}
     )
     start = time.perf_counter()
-    with urllib.request.urlopen(request, timeout=120) as response:
+    with urllib.request.urlopen(request, timeout=300) as response:
         return read_stream(response, start)
 
 

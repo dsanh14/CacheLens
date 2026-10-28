@@ -48,6 +48,8 @@ by its prompt length and the engine TTFT histogram count by one. Client TTFT
 is measured to the first nonempty SSE text, in seconds. Raw before/after
 metrics retain the engine TTFT histogram too. Metric publication is polled for
 up to 30 seconds; absent metrics, resets, or nonfinite values cannot pass.
+Streamed completions use a 300-second socket timeout. The CI job retains its
+25-minute overall limit; timeout errors still produce no cache verdict.
 
 ## Reproduce and inspect
 
@@ -92,6 +94,17 @@ selected physical core. Earlier long-prompt TTFT was 61.6/50.0 seconds, so this
 16-block workload was unnecessarily expensive for a capability check.
 
 The current 65-token prefix covers **two complete 32-token blocks plus one
-partial-block token**; expected reuse is 64. It preserves the multi-block and
-rounding checks and the separate below-block control, without raising timeouts
-or retrying measurements until they pass.
+partial-block token**; expected reuse is 64. That workload change preserved the multi-block and rounding checks and the
+separate below-block control, retaining the original timeout at that stage.
+
+
+## Request timeout budget — Oct 28, 2026
+
+[Run 40629651137](https://github.com/dsanh14/CacheLens/actions/runs/40629651137)
+timed out on its first streamed request after the engine started and accepted
+the request. No completed measurement was recorded. At Marc's request, increase
+the inference socket timeout from 120 to 300 seconds to allow more time on the
+shared CPU runner. Metrics polling, model/image pins, expected cache deltas,
+error classification and the 25-minute CI limit remain as specified above.
+This budget increase does not establish the cause of the worker stall or stable
+latency; another timeout must still be reported as an error.

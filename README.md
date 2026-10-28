@@ -107,6 +107,9 @@ On macOS, `uv sync` can mark the venv's `.pth` files hidden. Python then skips t
 | Path | What's there |
 | --- | --- |
 | [`CLAUDE.md`](CLAUDE.md) | Conventions, invariants and ownership, for humans and coding agents |
+| [`docs/CONTEXT.md`](docs/CONTEXT.md) | Requirements brief, users, and delivery goals |
+| [`docs/spec.md`](docs/spec.md) | Current working technical spec; original Oct 15 submission still needed |
+| [`docs/ROLES.md`](docs/ROLES.md) | Ownership and contract handoffs |
 | [`docs/backlog.md`](docs/backlog.md) | The Linear backlog: projects, issues (CAC IDs), cycles |
 | [`docs/specs/`](docs/specs/) | Contracts and recorded design decisions |
 | [`docs/REFLECTION.md`](docs/REFLECTION.md) | Course log: what worked and what didn't when prompting AI tools, plus the AI review log |

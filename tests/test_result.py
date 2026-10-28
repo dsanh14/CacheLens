@@ -226,3 +226,19 @@ def test_metadata_lists_estimated_when_a_cost_is_present():
     example["metadata"]["provenance"] = ["simulated"]
     with pytest.raises(ValidationError, match="estimated"):
         AnalysisResult.model_validate(example)
+
+
+def test_example_prompt_diff_hunk_headers_match_their_lines():
+    """Each hunk's header counts must match its lines, so diff tools can read it."""
+    import re
+
+    diff = _example()["recommendations"][0]["prompt_diff"]
+    hunks = re.split(r"^(@@ .* @@)$", diff, flags=re.M)[1:]
+    shift = 0
+    for header, body in zip(hunks[::2], hunks[1::2], strict=True):
+        old_start, old_n, new_start, new_n = map(int, re.findall(r"\d+", header))
+        lines = body.strip("\n").split("\n")
+        assert old_n == sum(not ln.startswith("+") for ln in lines), header
+        assert new_n == sum(not ln.startswith("-") for ln in lines), header
+        assert new_start == old_start + shift, header
+        shift += new_n - old_n

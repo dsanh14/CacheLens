@@ -10,7 +10,7 @@ the committed lockfile with `uv sync --locked --dev`; a stale lockfile fails.
 uv sync --locked --dev
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
-HF_HUB_OFFLINE=1 uv run --no-sync pytest --cov --cov-report=term-missing --cov-report=xml
+HF_HUB_OFFLINE=1 NO_COLOR=1 TERM=dumb uv run --no-sync pytest --cov --cov-report=term-missing --cov-report=xml
 uvx --python 3.12 --from semgrep==1.182.0 semgrep scan --config p/python --error --strict --metrics=off .
 ```
 
@@ -18,6 +18,10 @@ Installation and fetching the maintained Semgrep Python rules need network
 access; the test suite uses local fixtures. Semgrep runs without an account
 token, exits nonzero on findings or scan/configuration errors, and disables
 rule telemetry. It is isolated tooling, not a CacheLens dependency.
+
+The test job uses plain terminal output (`NO_COLOR=1`, `TERM=dumb`). Typer forces
+terminal styling on GitHub Actions; ANSI styling otherwise splits option names
+inside CLI error messages and breaks the existing diagnostic assertions.
 
 Pytest prints coverage in its log and writes `coverage.xml`. CI attempts to
 upload the XML even after failed tests; the `coverage` artifact is retained for

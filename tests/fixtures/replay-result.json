@@ -1,0 +1,11 @@
+{
+  "variant": "original",
+  "trials": 3,
+  "provenance": "fixture",
+  "engine_info": {"block_size": 16, "chat_template_hash": "sha256:fixture"},
+  "metrics_delta": {"prefix_cache_queries": 240, "prefix_cache_hits": 48},
+  "requests": [
+    {"request_id": "a", "ttft_s": 0.2, "output_text": "answer a", "prompt_tokens": 32, "cached_tokens": 0},
+    {"request_id": "b", "ttft_s": 0.1, "output_text": "answer b", "prompt_tokens": 48, "cached_tokens": 16}
+  ]
+}

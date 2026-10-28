@@ -10,15 +10,36 @@ Configuration follows [Linear's MCP instructions](https://linear.app/docs/mcp).
   reported no server by that name.
 - `claude mcp add --scope project --transport http linear https://mcp.linear.app/mcp`
   generated the checked-in project config.
-- `claude mcp get linear` now recognizes the HTTP server, project scope, and
-  endpoint, but reports **Pending approval (run `claude` to approve)**.
-- Authenticated Claude Code read/create operations have **not** been verified.
-  This chat's working Linear connector does not prove Claude Code access.
+- Marc approved the project server and completed the native OAuth flow.
+  `claude mcp get linear` now reports **Connected**.
+- Authenticated **Claude Code** read/create operations passed the smoke test
+  below. The proof is from that client, not this chat's separate connector.
 - Automatic PR linking has **not** been verified. Adding the MCP config cannot
   establish the separate GitHub integration.
 
-CAC-13 remains incomplete until the following acceptance checks are observed.
-No smoke issue was created through another client to substitute for this proof.
+The MCP read/create acceptance is verified. CAC-13 still needs proof of native
+automatic PR linking; the manually linked C1 PRs do not establish that feature.
+
+## Observed native-client smoke test
+
+Claude Code ran with only the project Linear MCP server and no built-in
+filesystem/command tools. Its actual tool trace recorded six successful calls:
+fetch CAC-13, search for an existing smoke issue, create, fetch, cancel, and
+fetch the canceled issue. It created exactly one unassigned issue,
+[CAC-48](https://linear.app/cachelens-146s/issue/CAC-48/mcp-smoke-test-claude-code-cac-13-2026-10-27),
+named `MCP smoke test - Claude Code - CAC-13 - 2026-10-27` in CacheLens - 146s.
+
+The client batched its last cancel/fetch pair. A separate **read-only Claude
+Code invocation after that process ended** fetched CAC-48 again and confirmed
+`Canceled`, with `canceledAt` **2026-10-28T01:13:31.697Z** (Oct 27 Pacific).
+An independent connector read also confirmed the saved title, team, no assignee,
+and canceled status. No test issue remains open and no comment was posted.
+This verifies actual native read/write and cleanup, without claiming that a
+natural-language instruction always forces sequential tool dispatch.
+
+The reusable prompt is versioned with the course evidence in
+[CAC-41's PR](https://github.com/dsanh14/CacheLens/pull/20). Raw native-client
+traces remain local and uncommitted; credentials are never copied into the repo.
 
 ## Finish approval and authentication
 
@@ -53,3 +74,10 @@ treat an issue ID in plain PR text as proof that the integration is configured.
 The C1 draft PRs carry their CAC IDs. Their creation alone does not complete
 this acceptance check. This setup adds no issue-status automation or simulated
 linking mechanism.
+
+A live metadata test temporarily removed the agent-added PR #19 resource and
+edited its description to `Related to CAC-13`. No automatic resource appeared
+on subsequent reads; the explicitly labeled manual link was restored. This
+does not prove every integration surface is disabled, but automatic association
+remains unverified. An administrator should check the native GitHub connection
+and repository access, then verify an actual automatic link.

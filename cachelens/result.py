@@ -12,13 +12,14 @@ simulated number can never be presented as measured.
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SchemaVersion = Literal["0.1.0"]
-SCHEMA_VERSION: SchemaVersion = "0.1.0"
+SchemaVersion = Literal["0.2.0"]
+SCHEMA_VERSION: SchemaVersion = "0.2.0"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "analysis-result.schema.json"
 
 Provenance = Literal["simulated", "measured", "estimated"]
@@ -33,6 +34,12 @@ MissCauseLabel = Literal[
     "unknown",
 ]
 SegmentKind = Literal["message", "tool", "template"]
+RestructureRule = Literal[
+    "move_dynamic_field_late",
+    "move_retrieved_content_late",
+    "canonical_tool_order",
+    "consolidate_template_variants",
+]
 
 
 class _Model(BaseModel):
@@ -165,12 +172,81 @@ class TemplateSummary(_Model):
     top_causes: list[CauseSummary] = Field(description="Ranked by tokens_lost, descending.")
 
 
+class PlanStep(_Model):
+    """One change the restructurer recommends for a template."""
+
+    rule: RestructureRule
+    cause: MissCauseLabel = Field(description="The miss cause this step addresses.")
+    applied: bool = Field(
+        description="True when re-simulation applied this step; False for advice that is "
+        "reported but not applied (consolidating template variants)."
+    )
+    message_index: int | None = Field(
+        ge=0, description="Message the step changes; None for tool-schema steps."
+    )
+    detail: str = Field(description="Human-readable instruction.")
+
+
+class Recommendation(_Model):
+    """A restructuring plan for one template, with simulated before/after stats.
+
+    Plans describe changes; CacheLens never rewrites the user's code or templates.
+    """
+
+    template_id: str
+    steps: list[PlanStep] = Field(min_length=1)
+    before: CacheStats
+    after: CacheStats | None = Field(
+        description="Stats re-simulated with the applied steps. None when no step is applied."
+    )
+    example_request_id: str | None = Field(description="The request `prompt_diff` shows.")
+    prompt_diff: str | None = Field(
+        description="Unified diff of the example's rendered prompt, before -> after."
+    )
+
+    @model_validator(mode="after")
+    def _after_needs_an_applied_step(self) -> Recommendation:
+        if self.after is not None and not any(s.applied for s in self.steps):
+            raise ValueError("after stats need at least one applied step")
+        return self
+
+
+class CostEstimate(_Model):
+    """Input-token cost of the log at one provider's published prices."""
+
+    provenance: Literal["estimated"]
+    pricing_key: str = Field(min_length=1, description="Entry in the pricing table.")
+    source_url: str = Field(min_length=1, description="Where the prices were published.")
+    as_of: date = Field(description="When the prices were read from the source.")
+    uncached_input_usd_per_mtok: float = Field(ge=0)
+    cached_input_usd_per_mtok: float = Field(ge=0)
+    input_cost_before_usd: float = Field(ge=0, description="At the simulated cache reuse.")
+    input_cost_after_usd: float | None = Field(
+        ge=0, description="At the reuse projected by `overall_after`; None without one."
+    )
+
+
 class AnalysisResult(_Model):
     metadata: RunMetadata
     overall: CacheStats
     templates: list[TemplateSummary]
     requests: list[RequestOutcome]
     misses: list[Miss]
+    recommendations: list[Recommendation] = []
+    overall_after: CacheStats | None = Field(
+        default=None, description="Overall stats re-simulated with every applied step."
+    )
+    cost_estimate: CostEstimate | None = None
+
+    @model_validator(mode="after")
+    def _cross_references(self) -> AnalysisResult:
+        known = {t.template_id for t in self.templates}
+        for rec in self.recommendations:
+            if rec.template_id not in known:
+                raise ValueError(f"recommendation for unknown template {rec.template_id!r}")
+        if self.cost_estimate is not None and "estimated" not in self.metadata.provenance:
+            raise ValueError("metadata.provenance must list 'estimated' when a cost is present")
+        return self
 
 
 def schema_json() -> str:

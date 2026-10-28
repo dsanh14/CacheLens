@@ -4,7 +4,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from cachelens.result import SCHEMA_PATH, AnalysisResult, CacheStats, schema_json
+from cachelens.result import (
+    SCHEMA_PATH,
+    SCHEMA_VERSION,
+    AnalysisResult,
+    CacheStats,
+    CostEstimate,
+    Recommendation,
+    schema_json,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "tests" / "fixtures" / "analysis-result.example.json"
@@ -23,7 +31,7 @@ def test_schema_path_is_in_repo():
 
 
 # Models whose numbers are configuration or positions in a prompt, not measurements.
-STRUCTURAL_MODELS = {"RunMetadata", "Divergence", "EvidenceSpan"}
+STRUCTURAL_MODELS = {"RunMetadata", "Divergence", "EvidenceSpan", "PlanStep"}
 
 
 def _numeric_stat_models(schema: dict) -> dict[str, dict]:
@@ -129,3 +137,92 @@ def test_example_top_causes_are_ranked_by_tokens_lost():
     for template in result.templates:
         lost = [c.tokens_lost for c in template.top_causes]
         assert lost == sorted(lost, reverse=True), template.template_id
+
+
+# --- v0.2.0: recommendations, projected stats, cost estimate --------------------
+
+
+def _example() -> dict:
+    return json.loads(EXAMPLE_PATH.read_text())
+
+
+def test_schema_version_is_0_2_0():
+    assert SCHEMA_VERSION == "0.2.0"
+    assert _example()["metadata"]["schema_version"] == "0.2.0"
+
+
+def test_example_exercises_every_v0_2_field():
+    result = AnalysisResult.model_validate(_example())
+    assert result.recommendations
+    assert result.overall_after is not None
+    assert result.cost_estimate is not None
+
+
+def test_v0_2_fields_are_optional():
+    example = _example()
+    for field in ("recommendations", "overall_after", "cost_estimate"):
+        del example[field]
+    result = AnalysisResult.model_validate(example)
+    assert result.recommendations == []
+    assert result.overall_after is None
+    assert result.cost_estimate is None
+
+
+def _recommendation(**overrides) -> dict:
+    rec = _example()["recommendations"][0]
+    return {**rec, **overrides}
+
+
+def test_recommendation_needs_at_least_one_step():
+    with pytest.raises(ValidationError, match="steps"):
+        Recommendation.model_validate(_recommendation(steps=[]))
+
+
+def test_advice_only_recommendation_cannot_report_after_stats():
+    advice = {
+        "rule": "consolidate_template_variants", "cause": "template_variant", "applied": False,
+        "message_index": 0, "detail": "Consolidate on one version.",
+    }  # fmt: skip
+    with pytest.raises(ValidationError, match="after"):
+        Recommendation.model_validate(_recommendation(steps=[advice]))
+    ok = Recommendation.model_validate(
+        _recommendation(steps=[advice], after=None, example_request_id=None, prompt_diff=None)
+    )
+    assert ok.after is None
+
+
+def test_recommendation_must_name_a_known_template():
+    example = _example()
+    example["recommendations"][0]["template_id"] = "nope"
+    with pytest.raises(ValidationError, match="nope"):
+        AnalysisResult.model_validate(example)
+
+
+def test_cost_estimate_is_always_labeled_estimated():
+    cost = _example()["cost_estimate"]
+    with pytest.raises(ValidationError, match="provenance"):
+        CostEstimate.model_validate({**cost, "provenance": "simulated"})
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["uncached_input_usd_per_mtok", "cached_input_usd_per_mtok", "input_cost_before_usd",
+     "input_cost_after_usd"],
+)  # fmt: skip
+def test_cost_estimate_rejects_negative_amounts(field):
+    cost = _example()["cost_estimate"]
+    with pytest.raises(ValidationError, match=field):
+        CostEstimate.model_validate({**cost, field: -0.01})
+
+
+def test_cost_estimate_requires_a_source():
+    cost = _example()["cost_estimate"]
+    with pytest.raises(ValidationError, match="source_url"):
+        CostEstimate.model_validate({**cost, "source_url": ""})
+
+
+def test_metadata_lists_estimated_when_a_cost_is_present():
+    example = _example()
+    example["metadata"]["provenance"] = ["simulated"]
+    with pytest.raises(ValidationError, match="estimated"):
+        AnalysisResult.model_validate(example)

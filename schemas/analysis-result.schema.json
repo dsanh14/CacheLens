@@ -102,6 +102,76 @@
       "title": "CauseSummary",
       "type": "object"
     },
+    "CostEstimate": {
+      "additionalProperties": false,
+      "description": "Input-token cost of the log at one provider's published prices.",
+      "properties": {
+        "provenance": {
+          "const": "estimated",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "pricing_key": {
+          "description": "Entry in the pricing table.",
+          "minLength": 1,
+          "title": "Pricing Key",
+          "type": "string"
+        },
+        "source_url": {
+          "description": "Where the prices were published.",
+          "minLength": 1,
+          "title": "Source Url",
+          "type": "string"
+        },
+        "as_of": {
+          "description": "When the prices were read from the source.",
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "uncached_input_usd_per_mtok": {
+          "minimum": 0,
+          "title": "Uncached Input Usd Per Mtok",
+          "type": "number"
+        },
+        "cached_input_usd_per_mtok": {
+          "minimum": 0,
+          "title": "Cached Input Usd Per Mtok",
+          "type": "number"
+        },
+        "input_cost_before_usd": {
+          "description": "At the simulated cache reuse.",
+          "minimum": 0,
+          "title": "Input Cost Before Usd",
+          "type": "number"
+        },
+        "input_cost_after_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "At the reuse projected by `overall_after`; None without one.",
+          "title": "Input Cost After Usd"
+        }
+      },
+      "required": [
+        "provenance",
+        "pricing_key",
+        "source_url",
+        "as_of",
+        "uncached_input_usd_per_mtok",
+        "cached_input_usd_per_mtok",
+        "input_cost_before_usd",
+        "input_cost_after_usd"
+      ],
+      "title": "CostEstimate",
+      "type": "object"
+    },
     "Divergence": {
       "additionalProperties": false,
       "description": "Where a request's prompt first differs from its closest prior request.",
@@ -347,6 +417,135 @@
       "title": "MissCause",
       "type": "object"
     },
+    "PlanStep": {
+      "additionalProperties": false,
+      "description": "One change the restructurer recommends for a template.",
+      "properties": {
+        "rule": {
+          "enum": [
+            "move_dynamic_field_late",
+            "move_retrieved_content_late",
+            "canonical_tool_order",
+            "consolidate_template_variants"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "cause": {
+          "description": "The miss cause this step addresses.",
+          "enum": [
+            "schema_ordering",
+            "dynamic_field",
+            "retrieval_placement",
+            "template_variant",
+            "cold_start",
+            "below_block",
+            "evicted",
+            "unknown"
+          ],
+          "title": "Cause",
+          "type": "string"
+        },
+        "applied": {
+          "description": "True when re-simulation applied this step; False for advice that is reported but not applied (consolidating template variants).",
+          "title": "Applied",
+          "type": "boolean"
+        },
+        "message_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Message the step changes; None for tool-schema steps.",
+          "title": "Message Index"
+        },
+        "detail": {
+          "description": "Human-readable instruction.",
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "cause",
+        "applied",
+        "message_index",
+        "detail"
+      ],
+      "title": "PlanStep",
+      "type": "object"
+    },
+    "Recommendation": {
+      "additionalProperties": false,
+      "description": "A restructuring plan for one template, with simulated before/after stats.\n\nPlans describe changes; CacheLens never rewrites the user's code or templates.",
+      "properties": {
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "before": {
+          "$ref": "#/$defs/CacheStats"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CacheStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stats re-simulated with the applied steps. None when no step is applied."
+        },
+        "example_request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The request `prompt_diff` shows.",
+          "title": "Example Request Id"
+        },
+        "prompt_diff": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unified diff of the example's rendered prompt, before -> after.",
+          "title": "Prompt Diff"
+        }
+      },
+      "required": [
+        "template_id",
+        "steps",
+        "before",
+        "after",
+        "example_request_id",
+        "prompt_diff"
+      ],
+      "title": "Recommendation",
+      "type": "object"
+    },
     "RequestOutcome": {
       "additionalProperties": false,
       "properties": {
@@ -411,8 +610,8 @@
           "type": "string"
         },
         "schema_version": {
-          "const": "0.1.0",
-          "default": "0.1.0",
+          "const": "0.2.0",
+          "default": "0.2.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -553,6 +752,37 @@
       },
       "title": "Misses",
       "type": "array"
+    },
+    "recommendations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Recommendation"
+      },
+      "title": "Recommendations",
+      "type": "array"
+    },
+    "overall_after": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CacheStats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Overall stats re-simulated with every applied step."
+    },
+    "cost_estimate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CostEstimate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
@@ -564,5 +794,5 @@
   ],
   "title": "AnalysisResult",
   "type": "object",
-  "$id": "https://github.com/dsanh14/CacheLens/schemas/analysis-result/0.1.0"
+  "$id": "https://github.com/dsanh14/CacheLens/schemas/analysis-result/0.2.0"
 }

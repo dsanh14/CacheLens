@@ -1,7 +1,7 @@
 {
   "metadata": {
     "cachelens_version": "0.0.1",
-    "schema_version": "0.1.0",
+    "schema_version": "0.2.0",
     "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
     "chat_template_hash": "sha256:0f3c",
     "rule_set": "vllm",
@@ -10,7 +10,7 @@
     "config": {"recompute_last_token": true},
     "request_count": 2,
     "unmapped_segment_rate": 0.0,
-    "provenance": ["simulated"]
+    "provenance": ["simulated", "estimated"]
   },
   "overall": {
     "provenance": "simulated",
@@ -103,5 +103,58 @@
         }
       }
     }
-  ]
+  ],
+  "recommendations": [
+    {
+      "template_id": "support-bot",
+      "steps": [
+        {
+          "rule": "move_dynamic_field_late",
+          "cause": "dynamic_field",
+          "applied": true,
+          "message_index": 0,
+          "detail": "Move the line that changes per request (\"Current time: ...\") out of message 0 to the start of the final user message."
+        }
+      ],
+      "before": {
+        "provenance": "simulated",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 16,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.08
+      },
+      "after": {
+        "provenance": "simulated",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 80,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.4
+      },
+      "example_request_id": "r2",
+      "prompt_diff": "--- r2 (original)\n+++ r2 (recommended)\n@@ -1,3 +1,3 @@\n <|im_start|>system\n-Current time: 2026-10-24T10:31:07Z\n You are a support bot.\n@@ -5,2 +5,3 @@\n <|im_start|>user\n+Current time: 2026-10-24T10:31:07Z\n Where is my order?\n"
+    }
+  ],
+  "overall_after": {
+    "provenance": "simulated",
+    "request_count": 2,
+    "prompt_tokens": 200,
+    "cached_tokens": 80,
+    "hit_count": 1,
+    "hit_rate": 0.5,
+    "cached_token_share": 0.4
+  },
+  "cost_estimate": {
+    "provenance": "estimated",
+    "pricing_key": "example-model",
+    "source_url": "https://example.com/pricing",
+    "as_of": "2026-10-28",
+    "uncached_input_usd_per_mtok": 0.4,
+    "cached_input_usd_per_mtok": 0.1,
+    "input_cost_before_usd": 0.0000752,
+    "input_cost_after_usd": 0.000056
+  }
 }

@@ -1,6 +1,6 @@
-# Contract 3: `AnalysisResult` (v0.1.0, draft)
+# Contract 3: `AnalysisResult` (v0.2.0, draft)
 
-**Status:** draft from the analysis core, **awaiting Marc's review** before the report depends on it.
+**Status:** v0.2.0 proposed by Diego on 2026-10-28, **awaiting Marc's sign-off** (see [Changes](#changes)). v0.1.0 was also still awaiting Marc's review.
 **Producer:** analysis core (`cachelens analyze`). **Consumer:** the HTML report.
 **Source of truth:** `cachelens/result.py`; JSON schema at `schemas/analysis-result.schema.json` (regenerate with `cachelens schema -o schemas/analysis-result.schema.json`). A test fails if the two drift.
 
@@ -13,8 +13,20 @@
 | `templates[]` | Per template: id, whether the id was `provided` or `inferred`, `CacheStats`, and `top_causes` ranked by tokens lost. |
 | `requests[]` | Per request: processing order, prompt tokens, cached tokens, hit, and `reusable_prefix_tokens`. |
 | `misses[]` | Per missed request: tokens lost, the `Divergence` (where its prompt first differs from the closest earlier request in its template), and the classified `cause` with `Evidence`. |
+| `recommendations[]` | *(v0.2.0, may be empty)* Per template with something to fix: ordered `steps` (`PlanStep`), `before` and `after` `CacheStats`, and an example request with a unified `prompt_diff` of its rendered prompt. |
+| `overall_after` | *(v0.2.0, may be `null`)* `CacheStats` across all requests, re-simulated with every applied step. |
+| `cost_estimate` | *(v0.2.0, may be `null`)* Input-token cost before and after at one provider's published prices, with the pricing source and as-of date. |
 
 `CacheStats` = request count, prompt tokens, cached tokens, hit count (cached > 0), hit rate, cached-token share.
+
+`PlanStep` = `rule`, the miss `cause` it addresses, `applied`, the `message_index` it changes (`null` for tool steps), and a human-readable `detail`. Rules:
+
+| `rule` | Addresses | Applied in re-simulation? |
+| --- | --- | --- |
+| `move_dynamic_field_late` | `dynamic_field` | yes |
+| `move_retrieved_content_late` | `retrieval_placement` | yes |
+| `canonical_tool_order` | `schema_ordering` | yes |
+| `consolidate_template_variants` | `template_variant` | no: advice only, because consolidating changes content |
 
 ## Rules for consumers
 
@@ -23,18 +35,27 @@
 - **Miss definition.** A request is a miss when `cached_tokens < reusable_prefix_tokens`, where `reusable_prefix_tokens` is the number of full-block tokens before the final message. Divergence inside the final user turn is expected and is not a miss.
 - **Cause labels:** `schema_ordering`, `dynamic_field`, `retrieval_placement`, `template_variant`, `cold_start`, `below_block`, `evicted`, `unknown`. `Evidence.rule` names the rule that fired; `spans` and `facts` say why.
 - **Unknown fields are rejected** (`extra="forbid"`), so a schema change is always a version bump.
-- **Version.** `schema_version` must be exactly `0.1.0`; a payload claiming any other version is rejected.
+- **Version.** `schema_version` must be exactly `0.2.0`; a payload claiming any other version is rejected.
 - **Bounds.** In `CacheStats`, counts are ≥ 0 and `hit_rate` and `cached_token_share` are between 0 and 1 (both in the JSON schema). `hit_count ≤ request_count` and `cached_tokens ≤ prompt_tokens` are enforced by the pydantic model only, because JSON Schema can't express cross-field rules; a consumer validating with the schema alone won't catch those two.
 - **Ordering.** `top_causes` is sorted by `tokens_lost`, descending. The example fixture follows this, and a test checks it.
+- **Recommendations are plans, not rewrites.** `after` and `prompt_diff` come from re-simulating restructured copies of the logged requests. CacheLens never writes over the user's code or templates. `after` is `null` when no step is applied, and the model rejects `after` stats on an advice-only recommendation. Every `recommendations[].template_id` names an entry in `templates[]`.
+- **Structural, not behavioral.** A recommendation keeps the prompt's content and moves it. That's a structural check only. Whether the model still answers the same way is measured only by the Verify agreement check.
+- **Cost labels.** `cost_estimate.provenance` is always `estimated`; render it as "estimated from published pricing". Costs cover prompt (input) tokens only, since caching doesn't change output tokens. The cached-token counts behind them follow the simulated vLLM rules, not the provider's own caching rules (minimum prefix lengths, explicit breakpoints), so the estimate shows the size of the saving, not a quote. When `cost_estimate` is present, `metadata.provenance` includes `estimated`.
 
 ## Reserved for later versions
 
-These sections from the plan are not in v0.1.0; each lands as a minor version with its own review:
+These sections from the plan are not in v0.2.0; each lands as a minor version with its own review:
 
-- `recommendations` (Step 3): per-template plan, before/after simulated stats, prompt diff, optional template diff.
-- `cost_estimates` (Step 3): `provenance: estimated`, with pricing source and as-of date.
-- `behavior_agreement` and measured stats (Step 4): present only when the replay ran.
+- The optional Jinja template diff (CAC-28).
+- `behavior_agreement` and measured stats (Step 4): present only when the replay ran. The agreement check (CAC-32) ships first as a library result; it joins this contract once Verify runs end to end and its shape is settled.
 
 ## Versioning
 
 Semver on `schema_version`. Additive optional fields → minor; anything else → major. Every change needs sign-off from Diego and Marc and a note here.
+
+## Changes
+
+| Version | Date | Change | Sign-off |
+| --- | --- | --- | --- |
+| 0.1.0 | 2026-10-24 | First draft (CAC-46). | Diego; Marc pending |
+| 0.2.0 | 2026-10-28 | Adds optional `recommendations[]` (`Recommendation`, `PlanStep`), `overall_after`, and `cost_estimate` (`CostEstimate`) for the restructurer (CAC-26), re-simulation (CAC-27) and cost projection (CAC-29). Purely additive: every v0.1.0 field is unchanged, and the new fields default to empty or `null`. | Diego; **Marc pending** |

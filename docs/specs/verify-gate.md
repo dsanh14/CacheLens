@@ -1,13 +1,13 @@
 # vLLM CPU verification gate (CAC-18)
 
 **Capability: PASS, measured on vLLM CPU, Oct 27, 2026.** The actual hosted
-[run 40609979260](https://github.com/dsanh14/CacheLens/actions/runs/40609979260)
+[run 40611453722](https://github.com/dsanh14/CacheLens/actions/runs/40611453722)
 passed all four cases. **Decision: keep vLLM CPU; no fallback is needed.**
 Measured values and limits are recorded in [the evaluation](../eval/verify-gate.md).
 
-**CI stability correction pending:** a repeated run timed out on the first
-cold 514-token request. The current probe uses two full blocks plus one shared
-token to test the same multi-block reuse/rounding behavior with less CPU work.
+**Current fixture verified:** the 65-token shared prefix reused 64 tokens;
+the below-block control reused zero. The earlier cold timeout and workload
+correction are documented below; timings remain dependent on the runner.
 
 This Mac has no Docker runtime; the separate GitHub Linux workflow supplies
 the actual CPU environment. It runs when the gate changes
@@ -66,10 +66,8 @@ failure selects **llama.cpp** as the next fallback investigation. A startup,
 runner, or transport error leaves the backend choice undecided; it must not be
 reported as evidence that vLLM caching fails. No fallback is implemented here.
 
-The recorded initial run used a 513-token shared prefix: query deltas were
-**514/514/31/31** tokens; hit deltas were **0/512/0/0**. Engine TTFT histogram
-counts increased by one for each request. The current 65-token-prefix probe
-still needs a hosted result; the original values must not be attributed to it.
+The measured query deltas were **66/66/31/31** tokens; hit deltas were
+**0/64/0/0**. Engine TTFT histogram counts increased by one for each request.
 Raw metrics were checked against the JSON result. This proves the pinned CPU
 configuration's required observability and block behavior; it is not a
 multi-trial latency benchmark or a test of recommendation equivalence.

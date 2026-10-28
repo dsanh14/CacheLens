@@ -123,7 +123,7 @@ def main() -> int:
         "provenance": "measured",
         "cases": [],
     }
-    shared = args.block_size * 16 + 1
+    shared = args.block_size * 2 + 1
     cases = [
         ("cold-long", [42] * shared + [43], 0),
         ("shared-long", [42] * shared + [44], shared // args.block_size * args.block_size),

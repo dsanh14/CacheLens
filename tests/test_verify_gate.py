@@ -114,3 +114,42 @@ def test_broken_stream_does_not_choose_a_backend_fallback(monkeypatch, tmp_path,
     assert "undecided" in report["fallback"]
     assert report["cases"] == []
     assert report["provenance"] is None
+
+
+def test_gate_uses_two_full_blocks_and_a_partial_block(monkeypatch, tmp_path):
+    output = tmp_path / "gate.json"
+    monkeypatch.setattr(sys, "argv", ["verify_gate", "--block-size", "32", "--output", str(output)])
+    state = [counters()]
+    snapshots = iter(
+        [
+            counters(66, 0, 1, 0.1),
+            counters(132, 64, 2, 0.2),
+            counters(163, 64, 3, 0.3),
+            counters(194, 64, 4, 0.4),
+        ]
+    )
+    lengths = iter([66, 66, 31, 31])
+    prompts = []
+
+    def as_text(values):
+        return "\n".join(f"{key} {value}" for key, value in values.items())
+
+    def complete(prompt):
+        prompts.append(prompt)
+        return 0.1, next(lengths)
+
+    def wait_metrics(_):
+        state[0] = next(snapshots)
+        return as_text(state[0]), state[0]
+
+    monkeypatch.setattr(gate, "scrape", lambda: as_text(state[0]))
+    monkeypatch.setattr(gate, "complete", complete)
+    monkeypatch.setattr(gate, "wait_metrics", wait_metrics)
+    assert gate.main() == 0
+    report = json.loads(output.read_text())
+    assert report["status"] == "pass"
+    assert [row["hits_delta"] for row in report["cases"]] == [0, 64, 0, 0]
+    assert [len(p) for p in prompts] == [66, 66, 31, 31]
+    assert prompts[0][:-1] == [42] * 65
+    assert prompts[1][:-1] == [42] * 65
+    assert prompts[0][-1] != prompts[1][-1]

@@ -1,9 +1,13 @@
 # vLLM CPU verification gate (CAC-18)
 
-**Status: PASS, measured on vLLM CPU, Oct 27, 2026.** The actual hosted
+**Capability: PASS, measured on vLLM CPU, Oct 27, 2026.** The actual hosted
 [run 40609979260](https://github.com/dsanh14/CacheLens/actions/runs/40609979260)
 passed all four cases. **Decision: keep vLLM CPU; no fallback is needed.**
 Measured values and limits are recorded in [the evaluation](../eval/verify-gate.md).
+
+**CI stability correction pending:** a repeated run timed out on the first
+cold 514-token request. The current probe uses two full blocks plus one shared
+token to test the same multi-block reuse/rounding behavior with less CPU work.
 
 This Mac has no Docker runtime; the separate GitHub Linux workflow supplies
 the actual CPU environment. It runs when the gate changes
@@ -33,8 +37,8 @@ EOS. No health/readiness request populates the evaluated prefixes.
 
 | Case | Input | Expected hit-counter increase |
 | --- | --- | --- |
-| Cold long | 513 copies of token 42, suffix 43 | 0 |
-| Shared long | Same 513-token prefix, suffix 44 | 512 |
+| Cold long | 65 copies of token 42, suffix 43 | 0 |
+| Shared long | Same 65-token prefix, suffix 44 | 64 |
 | Cold short | 30 copies of token 46, suffix 47 | 0 |
 | Shared short | Same 30-token prefix, suffix 48 | 0 |
 
@@ -62,8 +66,10 @@ failure selects **llama.cpp** as the next fallback investigation. A startup,
 runner, or transport error leaves the backend choice undecided; it must not be
 reported as evidence that vLLM caching fails. No fallback is implemented here.
 
-The measured query deltas were **514/514/31/31** tokens; hit deltas were
-**0/512/0/0**. Engine TTFT histogram counts increased by one for each request.
+The recorded initial run used a 513-token shared prefix: query deltas were
+**514/514/31/31** tokens; hit deltas were **0/512/0/0**. Engine TTFT histogram
+counts increased by one for each request. The current 65-token-prefix probe
+still needs a hosted result; the original values must not be attributed to it.
 Raw metrics were checked against the JSON result. This proves the pinned CPU
 configuration's required observability and block behavior; it is not a
 multi-trial latency benchmark or a test of recommendation equivalence.
@@ -77,3 +83,17 @@ The workflow/probe now request 32, matching the pinned backend's supported
 kernel alignment. This failed startup is not a prefix-cache capability verdict.
 Future simulator comparisons must use the replay's actual block size rather
 than assuming the simulator default of 16.
+
+## Cold-request workload correction
+
+[Run 40610651457](https://github.com/dsanh14/CacheLens/actions/runs/40610651457)
+started the same engine successfully but exceeded the 120-second request
+timeout before completing any case. It correctly recorded `error`, no measured
+provenance, and no new backend verdict. The runner had two vCPUs with one
+selected physical core. Earlier long-prompt TTFT was 61.6/50.0 seconds, so this
+16-block workload was unnecessarily expensive for a capability check.
+
+The current 65-token prefix covers **two complete 32-token blocks plus one
+partial-block token**; expected reuse is 64. It preserves the multi-block and
+rounding checks and the separate below-block control, without raising timeouts
+or retrying measurements until they pass.

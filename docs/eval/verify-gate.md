@@ -38,3 +38,10 @@ The large long-prompt timings are recorded as observed; they are not a stable
 speedup estimate. The gate proves counter/TTFT exposure and full-block reuse,
 not real-traffic recommendation quality or output equivalence. CAC-31 still
 needs the repeated-trial replay harness and renderer/engine identity checks.
+
+Follow-up [run 40610651457](https://github.com/dsanh14/CacheLens/actions/runs/40610651457)
+timed out on its first cold long request and produced no measurement. This
+table remains evidence of the original successful run, not a claim of stable
+CI latency. The probe is being reduced to a 65-token shared prefix (two blocks
+plus one token) to preserve the capability checks with less cold-prefill work;
+new results must be recorded separately after that version runs.

@@ -4,7 +4,8 @@ See docs/specs/contract-replay.md. The real engine adapter belongs to CAC-31.
 """
 
 from collections.abc import Mapping, Sequence
-from typing import Literal, Protocol
+from statistics import median
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -18,21 +19,26 @@ class _Model(BaseModel):
 
 
 class EngineInfo(_Model):
+    tokenizer_id: str = Field(min_length=1, pattern=r"\S")
+    revision: str = Field(min_length=1, pattern=r"\S")
     block_size: int = Field(gt=0, strict=True)
-    chat_template_hash: str = Field(min_length=1)
+    chat_template_hash: str = Field(pattern=r"^sha256:[0-9a-fA-F]{64}$")
 
 
 class ReplayRequestResult(_Model):
     request_id: str
     ttft_s: float = Field(ge=0)
+    ttft_trials_s: tuple[Annotated[float, Field(ge=0)], ...] = Field(min_length=1)
     output_text: str
     prompt_tokens: int = Field(ge=0, strict=True)
     cached_tokens: int = Field(ge=0, strict=True)
 
     @model_validator(mode="after")
-    def _consistent_tokens(self) -> "ReplayRequestResult":
+    def _consistent_measurements(self) -> "ReplayRequestResult":
         if self.cached_tokens > self.prompt_tokens:
             raise ValueError("cached_tokens cannot exceed prompt_tokens")
+        if self.ttft_s != median(self.ttft_trials_s):
+            raise ValueError("ttft_s must equal the median of ttft_trials_s")
         return self
 
 
@@ -53,7 +59,13 @@ class ReplayResult(_Model):
     provenance: Literal["measured", "fixture"]
     engine_info: EngineInfo
     metrics_delta: MetricsDelta
-    requests: list[ReplayRequestResult]
+    requests: tuple[ReplayRequestResult, ...]
+
+    @model_validator(mode="after")
+    def _consistent_trials(self) -> "ReplayResult":
+        if any(len(row.ttft_trials_s) != self.trials for row in self.requests):
+            raise ValueError("each request must have exactly trials TTFT samples")
+        return self
 
 
 class ReplayEngine(Protocol):

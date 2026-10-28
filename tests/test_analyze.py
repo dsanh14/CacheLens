@@ -188,3 +188,22 @@ def test_cli_analyze_refuses_to_write_the_plan_over_its_input(tmp_path, trace):
     assert run.exit_code == 2, run.output
     assert path.read_text() == before
     assert not (tmp_path / "r.json").exists()
+
+
+@pytest.mark.parametrize("alias", ["same-path", "symlink", "new-symlink"])
+def test_cli_analyze_refuses_a_plan_that_would_overwrite_the_result(tmp_path, trace, alias):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    out = tmp_path / "r.json"
+    plan = out
+    if alias == "symlink":
+        out.write_text("{}")
+        plan = tmp_path / "plan.txt"
+        plan.symlink_to(out)
+    elif alias == "new-symlink":  # neither exists yet
+        plan = tmp_path / "plan.txt"
+        plan.symlink_to(out)
+    run = _cli(path, "-o", out, "--plan", plan)
+    assert run.exit_code == 2, run.output
+    assert "'--plan'" in run.output
+    assert not out.exists() or out.read_text() == "{}"

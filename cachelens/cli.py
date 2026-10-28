@@ -117,8 +117,10 @@ def analyze(
 
     # Cheap checks first, so a bad option fails before the tokenizer loads.
     for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
-        if path is not None and path.exists() and os.path.samefile(path, trace):
+        if path is not None and _same_file(path, trace):
             raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
+    if plan is not None and _same_file(plan, output):
+        raise typer.BadParameter("must differ from --output", param_hint="'--plan'")
     try:
         records = read_jsonl(trace)
     except ValueError as exc:
@@ -142,6 +144,13 @@ def analyze(
     if plan is not None:
         plan.write_text(format_plan(res.recommendations))
         typer.echo(f"wrote {plan}")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True when ``a`` and ``b`` name one file: same path, symlink, or hard link."""
+    if a.exists() and b.exists():
+        return os.path.samefile(a, b)
+    return a.resolve() == b.resolve()
 
 
 def _summary(res: result.AnalysisResult) -> str:

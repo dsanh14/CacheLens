@@ -21,9 +21,9 @@ FAULT_RULES = {
 }
 
 
-def rec(i, system, *, tools=None, user=None, final_role="user", template="t"):
+def rec(i, system, *, tools=None, user=None, final_role="user", template="t", model="m"):
     return RequestRecord(
-        request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+        request_id=f"r{i}", timestamp=None, provider="vllm", model=model,
         messages=[{"role": "system", "content": system},
                   {"role": final_role, "content": user or f"Question number {i}?"}],
         tools=tools, template_id=template,
@@ -168,3 +168,21 @@ def test_plan_is_deterministic(trace, renderer, synth_run):
     _, first = synth_run
     _, second = run(list(trace.records), renderer)
     assert first == second
+
+
+def test_models_sharing_a_template_are_planned_separately(renderer):
+    """Like the classifier, the varying span is found per (template, model)."""
+    other = "Answer in French, briefly, and cite the order number every time. " * 6
+    records = [rec(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}", model="a")
+               for i in range(3)]  # fmt: skip
+    records += [rec(i, f"Header.\n\n{other}", model="b") for i in range(3, 6)]
+    _, restructuring = run(records, renderer)
+    assert [(s.rule, s.applied) for s in restructuring.steps["t"]] == [
+        ("move_dynamic_field_late", True)
+    ]
+    by_id = {r.request_id: r for r in records}
+    for new in restructuring.records:
+        if new.model == "b":
+            assert same(new, by_id[new.request_id])
+        else:
+            assert new.messages[0]["content"] == f"Header.\n\n{STATIC}"

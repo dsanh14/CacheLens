@@ -201,28 +201,47 @@ def restructure(
 
     ``template_ids[i]`` is the template of ``records[i]``. Templates whose misses have
     no content cause get no steps, and their records come back unchanged.
+
+    Like the classifier, plans are made per (template, model): the cache keys blocks
+    by model, and another model's prompts mustn't widen the span that moves. Their
+    steps are then merged per template, a step counting as applied if any model's was.
     """
-    misses_by_template: dict[str, list[Miss]] = defaultdict(list)
+    model_of = {r.request_id: r.model for r in records}
+    misses_by_scope: dict[tuple[str, str], list[Miss]] = defaultdict(list)
     for miss in misses:
-        misses_by_template[miss.template_id].append(miss)
-    members: dict[str, list[int]] = defaultdict(list)
+        misses_by_scope[miss.template_id, model_of[miss.request_id]].append(miss)
+    members: dict[tuple[str, str], list[int]] = defaultdict(list)
     for i, template_id in enumerate(template_ids):
-        members[template_id].append(i)
+        members[template_id, records[i].model].append(i)
 
     out = list(records)
-    steps: dict[str, list[PlanStep]] = {}
-    for template_id in sorted(members):
-        indices = members[template_id]
-        planner = _TemplatePlanner([records[i] for i in indices], misses_by_template[template_id])
+    merged: dict[str, dict[tuple[str, int | None], PlanStep]] = defaultdict(dict)
+    for scope in sorted(members):
+        indices = members[scope]
+        planner = _TemplatePlanner([records[i] for i in indices], misses_by_scope[scope])
         moved: Counter[int] = Counter()
         changed_tools = False
         for i in indices:
             out[i], moved_here = planner.apply(records[i])
             moved.update(moved_here)
             changed_tools |= not _same(out[i].tools, records[i].tools)
-        if template_steps := planner.steps(moved, changed_tools):
-            steps[template_id] = template_steps
+        template_steps = merged[scope[0]]
+        for step in planner.steps(moved, changed_tools):
+            key = (step.rule, step.message_index)
+            if key not in template_steps or (step.applied and not template_steps[key].applied):
+                template_steps[key] = step
+    steps = {
+        tid: sorted(by_key.values(), key=_step_order)
+        for tid, by_key in sorted(merged.items())
+        if by_key
+    }
     return Restructuring(steps, tuple(out))
+
+
+def _step_order(step: PlanStep) -> tuple[int, int]:
+    """Tool steps, then moves, then advice; each by message index."""
+    rank = {"canonical_tool_order": 0, "consolidate_template_variants": 2}.get(step.rule, 1)
+    return rank, -1 if step.message_index is None else step.message_index
 
 
 def format_plan(recommendations: Sequence[Recommendation]) -> str:

@@ -35,8 +35,20 @@ A repository administrator must configure protection for `main`:
 - Require all three checks: **lint**, **tests**, **semgrep**. Select the actual
   contexts shown by the first CI run; do not select unrelated AI-review checks.
 
-These settings live in GitHub, not in this workflow. The current contributor
-has push access but no admin access; enforcement has not been verified. CAC-8
-remains incomplete until hosted checks run and an administrator verifies the
-protection. Do not enable required checks before their workflow is available
-on the target branch, or ordinary pull requests can become unmergeable.
+These settings live in GitHub, not in this workflow. After the CI PR lands on
+`main`, an administrator must finish the protection. Do not require unavailable
+checks before that workflow lands, or ordinary PRs can become unmergeable.
+
+Verified Oct 27, 2026: the active
+[`main-protection` ruleset](https://github.com/dsanh14/CacheLens/rules/25798311)
+has an empty included-branch list and no `required_status_checks` rule. Its
+pull-request rule specifies one approval, but GitHub's applied-rules endpoint
+for `main` returns an empty list. No legacy branch-protection rule exists.
+The ruleset's name and active flag therefore do not establish main protection.
+
+An administrator should target `main` (or the default branch), retain the
+existing one-approval PR rule and other safeguards, and add required checks
+`lint`, `tests`, and `semgrep` from GitHub Actions. Then verify the applied rules
+for `main` include both the approval and those checks. The current contributor
+has `WRITE`/push access, with no admin/maintain role, so this settings change
+remains outstanding; successful CI alone does not complete CAC-8.

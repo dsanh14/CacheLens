@@ -1,8 +1,12 @@
 # vLLM CPU verification gate (CAC-18)
 
-**Status: prepared, measured run pending.** Local unit tests do not establish
-engine support. This Mac has no Docker runtime; the separate GitHub Linux
-workflow supplies the actual CPU environment. It runs when the gate changes
+**Status: PASS, measured on vLLM CPU, Oct 27, 2026.** The actual hosted
+[run 40609979260](https://github.com/dsanh14/CacheLens/actions/runs/40609979260)
+passed all four cases. **Decision: keep vLLM CPU; no fallback is needed.**
+Measured values and limits are recorded in [the evaluation](../eval/verify-gate.md).
+
+This Mac has no Docker runtime; the separate GitHub Linux workflow supplies
+the actual CPU environment. It runs when the gate changes
 in a PR or by manual dispatch after merging; it is not a nightly benchmark.
 
 ## Pinned environment
@@ -58,8 +62,11 @@ failure selects **llama.cpp** as the next fallback investigation. A startup,
 runner, or transport error leaves the backend choice undecided; it must not be
 reported as evidence that vLLM caching fails. No fallback is implemented here.
 
-Measured results and the final backend choice will be recorded below after
-the hosted run; until then CAC-18 acceptance is incomplete.
+The measured query deltas were **514/514/31/31** tokens; hit deltas were
+**0/512/0/0**. Engine TTFT histogram counts increased by one for each request.
+Raw metrics were checked against the JSON result. This proves the pinned CPU
+configuration's required observability and block behavior; it is not a
+multi-trial latency benchmark or a test of recommendation equivalence.
 
 ## Initial startup correction
 

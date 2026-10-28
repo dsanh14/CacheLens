@@ -37,6 +37,11 @@ def replayed(original_rows, recommended_rows):
     [
         ('{"a": 1, "b": [1, 2]}', '{ "b": [1,2], "a": 1 }', True, "json"),
         ('{"a": 1}', '{"a": 2}', False, "json"),
+        ('{"enabled": true}', '{"enabled": 1}', False, "json"),
+        ('{"enabled": false}', '{"enabled": 0}', False, "json"),
+        ("[1, [true]]", "[1, [1]]", False, "json"),
+        ('{"n": 1}', '{"n": 1.0}', True, "json"),  # one JSON number, two spellings
+        ('{"a": [1]}', '{"a": {"0": 1}}', False, "json"),
         ("Your order ships  Monday.\n", "Your order ships Monday.", True, "text"),
         ("Your order ships Monday.", "your order ships monday.", False, "text"),
         ('{"a": 1}', "a is 1", False, "text"),

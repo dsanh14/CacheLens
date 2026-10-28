@@ -7,7 +7,7 @@ the outputs of a replay of both variants (Contract 2), request by request.
 Two outputs agree when
 
 1. both parse as a JSON object or array and the parsed values are equal (key order
-   and whitespace don't matter), or
+   and whitespace don't matter; ``true`` is not ``1``, though ``1`` is ``1.0``), or
 2. otherwise, their text is equal after normalization: Unicode NFC, runs of
    whitespace collapsed to one space, ends stripped. Case and punctuation count.
 
@@ -87,6 +87,19 @@ def _json(text: str) -> object | None:
     return value if isinstance(value, dict | list) else None
 
 
+def _json_equal(a: object, b: object) -> bool:
+    """JSON equality. Unlike Python's ``==``, booleans never equal numbers."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_json_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_json_equal, a, b))
+    if isinstance(a, dict | list) or isinstance(b, dict | list):
+        return False
+    return a == b
+
+
 def _normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
@@ -94,7 +107,7 @@ def _normalize(text: str) -> str:
 def compare_outputs(original: str, recommended: str, judge: AgreementJudge) -> tuple[bool, Method]:
     a, b = _json(original), _json(recommended)
     if a is not None and b is not None:
-        agree, method = a == b, "json"
+        agree, method = _json_equal(a, b), "json"
     else:
         agree, method = _normalize(original) == _normalize(recommended), "text"
     if not agree and (verdict := judge.judge(original, recommended)) is not None:

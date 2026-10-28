@@ -1,6 +1,33 @@
 # Prompt changelog
 
-Versioned prompts used to drive Claude Code on CacheLens. Newest first.
+Versioned prompts for agent-assisted work on CacheLens. Newest first.
+
+## linear-mcp-smoke-v1 — 2026-10-27 (Codex/Claude Code for Marc)
+
+File: prompts/linear-mcp-smoke-v1.md. Exact prompt executed through authenticated
+Claude Code for CAC-13: read the target ticket, search before creating at most
+one clearly named smoke issue, fetch, cancel, and verify. The fixed team/date
+label is a session snapshot; a rerun must report reuse honestly.
+
+**Why:** a working connector in one client does not prove another client's
+read/write access. The actual native trace created CAC-48 and cleaned it up.
+The assistant batched its last cancel/fetch despite the requested order, so a
+separate read-only native invocation confirmed the final state after the first
+process ended. Future prompts should require separate dependent tool turns;
+passing backend state is not proof that the assistant followed every step.
+
+## infra-c1-v1 — 2026-10-27 (prepared by Codex for Marc)
+
+File: `prompts/infra-c1-v1.md`. Reusable codification of this C1 session's
+workflow and approval delegation; not a verbatim transcript or a claim that
+this new file was already pasted into Claude Code.
+
+**Why:** preserve the requested per-ticket skill/review loop and local-only
+planning, keep implementation small, and distinguish local tests from hosted
+engine, authentication, historical-document, and administrator evidence. The
+session exposed repeated approval stalls, ANSI-dependent CLI assertions, and
+an SSE error classification that could select a fallback without measurements.
+Existing `analysis-core-v1` content and its historical notes remain unchanged.
 
 ## analysis-core-v1 — 2026-10-24 (Diego)
 

@@ -11,7 +11,7 @@ in a PR or by manual dispatch after merging; it is not a nightly benchmark.
   `sha256:827ef38187f9b52f2bb838695ef815ec5b65f4bf3e4c061b002b2b0a19cb0701`.
 - Public `Qwen/Qwen2.5-0.5B-Instruct`, revision
   `7ae557604adf67be50417f59c2c2f167def9a775`.
-- CPU only, float32, 1 GiB KV cache, max model length 1024, block size **16**.
+- CPU only, float32, 1 GiB KV cache, max model length 1024, block size **32**.
 - Runner: Ubuntu 24.04; hardware flags and server logs are retained.
 
 The [official CPU installation guide](https://docs.vllm.ai/en/v0.32.0/getting_started/installation/cpu/)
@@ -29,10 +29,10 @@ EOS. No health/readiness request populates the evaluated prefixes.
 
 | Case | Input | Expected hit-counter increase |
 | --- | --- | --- |
-| Cold long | 257 copies of token 42, suffix 43 | 0 |
-| Shared long | Same 257-token prefix, suffix 44 | 256 |
-| Cold short | 14 copies of token 46, suffix 47 | 0 |
-| Shared short | Same 14-token prefix, suffix 48 | 0 |
+| Cold long | 513 copies of token 42, suffix 43 | 0 |
+| Shared long | Same 513-token prefix, suffix 44 | 512 |
+| Cold short | 30 copies of token 46, suffix 47 | 0 |
+| Shared short | Same 30-token prefix, suffix 48 | 0 |
 
 The long case demonstrates full-block rounding; the short case demonstrates
 that a partial block is not reusable. Each request must increment query tokens
@@ -47,7 +47,7 @@ Use the Docker command and readiness loop in
 [the workflow](../../.github/workflows/verify-gate.yml), then run:
 
 ```sh
-python3 -m scripts.verify_gate --block-size 16 --output gate-artifacts/gate-result.json
+python3 -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
 ```
 
 The `vllm-cpu-gate` workflow artifact retains the JSON result, raw metrics,
@@ -60,3 +60,13 @@ reported as evidence that vLLM caching fails. No fallback is implemented here.
 
 Measured results and the final backend choice will be recorded below after
 the hosted run; until then CAC-18 acceptance is incomplete.
+
+## Initial startup correction
+
+[Run 40609478127](https://github.com/dsanh14/CacheLens/actions/runs/40609478127)
+reached the real CPU engine but rejected block size 16:
+`No common block size for 16 (CPU_ATTN: [MultipleOf(32)])`.
+The workflow/probe now request 32, matching the pinned backend's supported
+kernel alignment. This failed startup is not a prefix-cache capability verdict.
+Future simulator comparisons must use the replay's actual block size rather
+than assuming the simulator default of 16.

@@ -109,7 +109,7 @@ def complete(prompt: list[int]) -> tuple[float, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("gate-artifacts/gate-result.json"))
-    parser.add_argument("--block-size", type=int, default=16)
+    parser.add_argument("--block-size", type=int, default=32)
     args = parser.parse_args()
     if args.block_size < 2:
         parser.error("--block-size must be at least 2")

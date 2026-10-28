@@ -34,7 +34,7 @@ jobs:
             vllm/vllm-openai-cpu@sha256:827ef38187f9b52f2bb838695ef815ec5b65f4bf3e4c061b002b2b0a19cb0701 \
             Qwen/Qwen2.5-0.5B-Instruct --revision 7ae557604adf67be50417f59c2c2f167def9a775 \
             --dtype float32 --max-model-len 1024 --max-num-seqs 1 \
-            --block-size 16 --enable-prefix-caching --enforce-eager
+            --block-size 32 --enable-prefix-caching --enforce-eager
           for attempt in $(seq 1 120); do
             if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
             if [ "$(docker inspect -f '{{.State.Running}}' cachelens-gate)" != true ]; then exit 1; fi
@@ -43,7 +43,7 @@ jobs:
           echo 'CPU engine startup timed out'
           exit 1
       - name: Measure prefix cache and TTFT
-        run: python3 -m scripts.verify_gate --block-size 16 --output gate-artifacts/gate-result.json
+        run: python3 -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
       - name: Collect diagnostics
         if: always()
         run: docker logs cachelens-gate > gate-artifacts/server.log 2>&1 || true

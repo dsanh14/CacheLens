@@ -153,3 +153,34 @@ def test_gate_uses_two_full_blocks_and_a_partial_block(monkeypatch, tmp_path):
     assert prompts[0][:-1] == [42] * 65
     assert prompts[1][:-1] == [42] * 65
     assert prompts[0][-1] != prompts[1][-1]
+
+
+def test_completed_cache_mismatch_reports_fail_and_backend_fallback(monkeypatch, tmp_path):
+    output = tmp_path / "gate.json"
+    monkeypatch.setattr(sys, "argv", ["verify_gate", "--output", str(output)])
+    readings = iter(
+        [counters(), counters(66, 0, 1, 0.1), counters(66, 0, 1, 0.1), counters(132, 63, 2, 0.2)]
+    )
+    monkeypatch.setattr(
+        gate,
+        "scrape",
+        lambda: "\n".join(f"{key} {value}" for key, value in next(readings).items()),
+    )
+    lines = [
+        b'data: {"choices":[{"text":"K"}]}\n',
+        b'data: {"choices":[],"usage":{"prompt_tokens":66}}\n',
+        b"data: [DONE]\n",
+    ]
+    monkeypatch.setattr(gate, "complete", lambda _: gate.read_stream(lines, 0))
+    assert gate.main() == 1
+    report = json.loads(output.read_text())
+    assert report["status"] == "fail"
+    assert report["fallback"] == "investigate llama.cpp next"
+    assert report["provenance"] == "measured"
+    assert len(report["cases"]) == 2
+    mismatch = report["cases"][-1]
+    assert mismatch["name"] == "shared-long"
+    assert mismatch["queries_delta"] == 66
+    assert mismatch["hits_delta"] == 63
+    assert mismatch["expected_cached_tokens"] == 64
+    assert "vllm:prefix_cache_hits 63" in (tmp_path / "shared-long-after.prom").read_text()

@@ -39,8 +39,9 @@ def main() -> None:
     print(f"trace: {args.requests} requests, {args.templates} templates, seed {args.seed}, "
           f"{tokens:,} prompt tokens, tokenizer {args.tokenizer}")  # fmt: skip
     print(f"render only: {render_s:.1f} s")
-    print(f"full analyze (render + group + simulate + result): {total_s:.1f} s")
+    print(f"full analyze (render + group + simulate + diagnose + re-simulate): {total_s:.1f} s")
     print(f"overall simulated cached-token share: {result.overall.cached_token_share:.1%}")
+    print(f"after recommendations (simulated): {result.overall_after.cached_token_share:.1%}")
 
 
 if __name__ == "__main__":

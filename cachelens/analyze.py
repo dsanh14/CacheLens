@@ -1,12 +1,13 @@
 """The analysis pipeline: records in, ``AnalysisResult`` out.
 
 order → render → group → simulate → find divergences → classify misses →
-per-request and per-template stats → restructuring plan. Every number produced
-here is ``simulated``.
+per-request and per-template stats → restructuring plan → re-simulation of the
+restructured requests. Every number produced here is ``simulated``.
 """
 
 from __future__ import annotations
 
+import difflib
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
@@ -101,12 +102,51 @@ def simulate(
 
 
 def _stats(requests: Sequence[AnalyzedRequest]) -> CacheStats:
+    return _outcome_stats([r.outcome for r in requests])
+
+
+@dataclass(frozen=True)
+class _Projection:
+    outcomes: list[CacheOutcome]  # aligned with the analyzed requests
+    diffs: dict[str, tuple[str, str]]  # template id → (example request id, prompt diff)
+
+
+def _resimulate(
+    analyzed: Sequence[AnalyzedRequest],
+    restructured: Sequence[RequestRecord],
+    config: AnalysisConfig,
+    renderer: Renderer,
+) -> _Projection:
+    """Run a fresh cache over the restructured requests, in the same processing order.
+
+    Only requests the restructurer changed are rendered again. The first changed
+    request of each template is kept as the example for its prompt diff.
+    """
+    cache = _make_cache(config)
+    outcomes, diffs = [], {}
+    for a, record in zip(analyzed, restructured, strict=True):
+        tokens = a.rendered.token_ids
+        if record is not a.record:
+            rendered = renderer.render(record)
+            tokens = rendered.token_ids
+            tid, rid = a.template.template_id, record.request_id
+            if tid not in diffs:
+                diff = difflib.unified_diff(
+                    a.rendered.text.splitlines(), rendered.text.splitlines(),
+                    f"{rid} (original)", f"{rid} (recommended)", n=1, lineterm="",
+                )  # fmt: skip
+                diffs[tid] = (rid, "\n".join(diff) + "\n")
+        outcomes.append(cache.process(tokens, extra_keys=(record.model,)))
+    return _Projection(outcomes, diffs)
+
+
+def _outcome_stats(outcomes: Sequence[CacheOutcome]) -> CacheStats:
     return CacheStats.from_counts(
         "simulated",
-        request_count=len(requests),
-        prompt_tokens=sum(r.outcome.prompt_tokens for r in requests),
-        cached_tokens=sum(r.outcome.cached_tokens for r in requests),
-        hit_count=sum(r.outcome.hit for r in requests),
+        request_count=len(outcomes),
+        prompt_tokens=sum(o.prompt_tokens for o in outcomes),
+        cached_tokens=sum(o.cached_tokens for o in outcomes),
+        hit_count=sum(o.hit for o in outcomes),
     )
 
 
@@ -185,17 +225,24 @@ def analyze(
     restructuring = restructure(
         [a.record for a in analyzed], [a.template.template_id for a in analyzed], misses
     )
-    recommendations = [
-        Recommendation(
-            template_id=tid,
-            steps=steps,
-            before=template_stats[tid],
-            after=None,
-            example_request_id=None,
-            prompt_diff=None,
+    projection = _resimulate(analyzed, restructuring.records, config, renderer)
+    after_by_template: dict[str, list[CacheOutcome]] = defaultdict(list)
+    for a, outcome in zip(analyzed, projection.outcomes, strict=True):
+        after_by_template[a.template.template_id].append(outcome)
+    recommendations = []
+    for tid, steps in sorted(restructuring.steps.items()):
+        applied = any(s.applied for s in steps)
+        example, diff = projection.diffs.get(tid, (None, None))
+        recommendations.append(
+            Recommendation(
+                template_id=tid,
+                steps=steps,
+                before=template_stats[tid],
+                after=_outcome_stats(after_by_template[tid]) if applied else None,
+                example_request_id=example,
+                prompt_diff=diff,
+            )
         )
-        for tid, steps in sorted(restructuring.steps.items())
-    ]
 
     segments = [s for a in analyzed for s in a.rendered.segments]
     unmapped = sum(not s.mapped for s in segments)
@@ -237,4 +284,5 @@ def analyze(
         ],
         misses=misses,
         recommendations=recommendations,
+        overall_after=_outcome_stats(projection.outcomes),
     )

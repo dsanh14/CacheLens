@@ -1,6 +1,19 @@
 # Prompt changelog
 
-Versioned prompts used to drive Claude Code on CacheLens. Newest first.
+Versioned prompts for agent-assisted work on CacheLens. Newest first.
+
+## infra-c1-v1 — 2026-10-27 (prepared by Codex for Marc)
+
+File: `prompts/infra-c1-v1.md`. Reusable codification of this C1 session's
+workflow and approval delegation; not a verbatim transcript or a claim that
+this new file was already pasted into Claude Code.
+
+**Why:** preserve the requested per-ticket skill/review loop and local-only
+planning, keep implementation small, and distinguish local tests from hosted
+engine, authentication, historical-document, and administrator evidence. The
+session exposed repeated approval stalls, ANSI-dependent CLI assertions, and
+an SSE error classification that could select a fallback without measurements.
+Existing `analysis-core-v1` content and its historical notes remain unchanged.
 
 ## analysis-core-v1 — 2026-10-24 (Diego)
 

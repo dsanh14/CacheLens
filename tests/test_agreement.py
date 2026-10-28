@@ -42,6 +42,8 @@ def replayed(original_rows, recommended_rows):
         ("[1, [true]]", "[1, [1]]", False, "json"),
         ('{"n": 1}', '{"n": 1.0}', True, "json"),  # one JSON number, two spellings
         ('{"a": [1]}', '{"a": {"0": 1}}', False, "json"),
+        ('{"value": NaN}', '{"value": NaN}', True, "text"),  # not JSON: NaN != NaN
+        ('{"value": Infinity}', '{"value": -Infinity}', False, "text"),
         ("Your order ships  Monday.\n", "Your order ships Monday.", True, "text"),
         ("Your order ships Monday.", "your order ships monday.", False, "text"),
         ('{"a": 1}', "a is 1", False, "text"),

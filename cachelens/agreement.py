@@ -79,9 +79,15 @@ class AgreementReport:
     requests: tuple[RequestAgreement, ...]  # in replay order
 
 
+def _reject_constant(name: str) -> object:
+    raise ValueError(f"{name} is not standard JSON")
+
+
 def _json(text: str) -> object | None:
+    """Parsed JSON object or array; None for scalars and for NaN or Infinity, which
+    aren't JSON (and NaN never equals itself), so those compare as text."""
     try:
-        value = json.loads(text)
+        value = json.loads(text, parse_constant=_reject_constant)
     except ValueError:
         return None
     return value if isinstance(value, dict | list) else None

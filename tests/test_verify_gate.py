@@ -1,0 +1,116 @@
+import json
+import math
+import sys
+
+import pytest
+
+from scripts import verify_gate as gate
+
+
+def counters(queries=0, hits=0, count=0, seconds=0):
+    return {
+        "vllm:prefix_cache_queries": queries,
+        "vllm:prefix_cache_hits": hits,
+        "vllm:time_to_first_token_seconds_count": count,
+        "vllm:time_to_first_token_seconds_sum": seconds,
+    }
+
+
+def test_prometheus_labels_counter_aliases_and_engine_series():
+    result = gate.parse_metrics(
+        "# HELP ignored comment\n"
+        'vllm:prefix_cache_hits_total{model_name="Qwen test",engine="0"} 16\n'
+        'vllm:prefix_cache_hits_total{model_name="Qwen test",engine="1"} 32\n'
+        'vllm:prefix_cache_queries{model_name="Qwen"} 1.28e2\n'
+    )
+    assert result["vllm:prefix_cache_hits"] == 48
+    assert result["vllm:prefix_cache_queries"] == 128
+
+
+def test_full_block_and_below_block_deltas():
+    gate.check_delta(counters(), counters(258, 256, 1, 0.2), 256, 258)
+    gate.check_delta(counters(258, 256, 1, 0.2), counters(266, 256, 2, 0.4), 0, 8)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        counters(258, 0, 1, 0.2),
+        counters(258, 257, 1, 0.2),
+        counters(257, 256, 1, 0.2),
+        counters(258, 256, 0, 0.2),
+        counters(258, 256, 1, -1),
+        counters(258, math.nan, 1, 0.2),
+        counters(258, 256, 1, math.inf),
+        {},
+    ],
+)
+def test_missing_wrong_or_nonfinite_metrics_cannot_pass(after):
+    with pytest.raises(ValueError):
+        gate.check_delta(counters(), after, 256, 258)
+
+
+def test_counter_reset_cannot_pass():
+    with pytest.raises(ValueError):
+        gate.check_delta(counters(300, 100, 2, 1), counters(258, 0, 1, 0.2), 0, 258)
+
+
+def test_sse_ignores_empty_frames_and_measures_first_generated_text(monkeypatch):
+    monkeypatch.setattr(gate.time, "perf_counter", lambda: 10.25)
+    lines = [
+        b": keepalive\n",
+        b"\n",
+        b'data: {"choices":[{"text":""}]}\n',
+        b'data: {"choices":[{"text":"K"}]}\n',
+        b'data: {"choices":[],"usage":{"prompt_tokens":258}}\n',
+        b"data: [DONE]\n",
+    ]
+    assert gate.read_stream(lines, 10) == (0.25, 258)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [b"data: [DONE]\n"],
+        [b"data: broken\n"],
+        [b'data: {"choices":[{"text":"K"}]}\n', b"data: [DONE]\n"],
+        [b'data: {"choices":[{"text":"K"}],"usage":{"prompt_tokens":258}}\n'],
+    ],
+)
+def test_incomplete_or_malformed_stream_is_not_a_measurement(lines):
+    with pytest.raises(ValueError):
+        gate.read_stream(lines, 0)
+
+
+def test_metric_publication_lag_is_polled(monkeypatch):
+    readings = iter(["vllm:prefix_cache_queries_total 0", "vllm:prefix_cache_queries_total 258"])
+    monkeypatch.setattr(gate, "scrape", lambda: next(readings))
+    monkeypatch.setattr(gate.time, "sleep", lambda _: None)
+    _, metrics = gate.wait_metrics(258)
+    assert metrics["vllm:prefix_cache_queries"] == 258
+
+
+def test_metric_polling_has_a_deadline(monkeypatch):
+    ticks = iter([0, 0, 31])
+    monkeypatch.setattr(gate, "scrape", lambda: "vllm:prefix_cache_queries_total 0")
+    monkeypatch.setattr(gate.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(gate.time, "sleep", lambda _: None)
+    with pytest.raises(TimeoutError):
+        gate.wait_metrics(258)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [[b"data: broken\n"], [b'data: {"choices":[{"text":"K"}],"usage":{"prompt_tokens":258}}\n']],
+)
+def test_broken_stream_does_not_choose_a_backend_fallback(monkeypatch, tmp_path, lines):
+    output = tmp_path / "gate.json"
+    monkeypatch.setattr(sys, "argv", ["verify_gate", "--output", str(output)])
+    monkeypatch.setattr(gate, "scrape", lambda: "vllm:prefix_cache_queries_total 0")
+    monkeypatch.setattr(gate, "complete", lambda _: gate.read_stream(lines, 0))
+    assert gate.main() == 1
+    report = json.loads(output.read_text())
+    assert report["status"] == "error"
+    assert "undecided" in report["fallback"]
+    assert report["cases"] == []
+    assert report["provenance"] is None

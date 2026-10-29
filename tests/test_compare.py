@@ -79,7 +79,8 @@ def test_exact_agreement_has_no_flags(records, renderer):
     assert report.prompt_mismatch_count == 0
     assert report.simulated_cached_share == report.measured_cached_share > 0
     assert report.block_size == BLOCK
-    assert report.provenance == "measured"
+    assert report.simulated_provenance == "simulated"
+    assert report.measured_provenance == "measured"
     assert report.measured_label == MEASURED_LABEL == "measured on vLLM CPU"
 
 
@@ -162,7 +163,8 @@ def test_replay_that_does_not_join_back_is_refused(records, renderer):
 
 def test_fixture_is_never_labeled_measured(records, renderer):
     report = compare(records, _replay(records, renderer, provenance="fixture"), renderer)
-    assert report.provenance == "fixture"
+    assert report.simulated_provenance == "simulated"
+    assert report.measured_provenance == "fixture"
     assert report.measured_label != MEASURED_LABEL
     assert "fixture" in report.measured_label
 

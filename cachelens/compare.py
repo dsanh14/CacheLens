@@ -6,8 +6,10 @@ puts the two side by side, so a simulated number is never quietly taken as true.
 
 The simulation mirrors how the replay ran, not how ``analyze`` orders requests:
 
-- a cold ``VllmPrefixCache`` sized by the replay's ``engine_info.block_size``
-  (the replay restarts the engine per trial and reports the first trial), and
+- a cold ``VllmPrefixCache`` (vLLM automatic prefix caching,
+  https://docs.vllm.ai/en/latest/design/prefix_caching/) sized by the replay's
+  ``engine_info.block_size`` (the replay restarts the engine per trial and
+  reports the first trial), and
 - the replay's fixed input order, not timestamp order.
 
 A request is **flagged** when the measured and simulated cached tokens differ by
@@ -21,6 +23,10 @@ a mismatch is refused rather than compared. ``Renderer`` doesn't expose a
 revision yet, so ``engine_info.revision`` isn't checked. The ``metrics_delta``
 counters are summed across trials in an engine-defined unit, so they're not
 compared per request (see docs/specs/contract-replay.md).
+
+Both sides are labeled: the simulated side is always ``simulated``; the measured
+side carries the replay's provenance, and only a ``measured`` replay is called
+"measured on vLLM CPU".
 """
 
 from __future__ import annotations
@@ -52,7 +58,8 @@ class RequestComparison:
 
 @dataclass(frozen=True)
 class ComparisonReport:
-    provenance: Literal["measured", "fixture"]  # of the measured side
+    simulated_provenance: Literal["simulated"]
+    measured_provenance: Literal["measured", "fixture"]
     measured_label: str
     block_size: int
     simulated_cached_share: float
@@ -103,7 +110,8 @@ def compare(
             )
         )
     return ComparisonReport(
-        provenance=replay.provenance,
+        simulated_provenance="simulated",
+        measured_provenance=replay.provenance,
         measured_label=MEASURED_LABEL if replay.provenance == "measured" else FIXTURE_LABEL,
         block_size=info.block_size,
         simulated_cached_share=_share(

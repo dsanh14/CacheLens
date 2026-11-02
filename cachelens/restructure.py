@@ -68,13 +68,13 @@ def _varying_lines(content: str, span: GroupSpan) -> tuple[int, int] | None:
 
 
 def _cut(content: str, start: int, end: int) -> str:
-    """``content`` without ``[start, end)``, keeping the wider of the two line breaks."""
-    before, after = content[:start], content[end:]
-    head, tail = before.rstrip("\n"), after.lstrip("\n")
-    if not head or not tail:
-        return head or tail
-    newlines = max(len(before) - len(head), len(after) - len(tail))
-    return head + "\n" * newlines + tail
+    """``content`` without ``[start, end)``, joining what's left with one paragraph break.
+
+    The break is fixed, not taken from the removed block's edges: whether a varying
+    value happens to end in a newline mustn't change the text that stays behind.
+    """
+    head, tail = content[:start].rstrip("\n"), content[end:].lstrip("\n")
+    return f"{head}\n\n{tail}" if head and tail else head or tail
 
 
 def _canonical_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -94,6 +94,14 @@ def _excerpt(text: str) -> str:
     lines = [ln for ln in text.splitlines() if ln.strip() and not ln.rstrip().endswith(":")]
     line = lines[0].strip() if lines else text.strip()
     return line if len(line) <= EXAMPLE_CHARS else line[: EXAMPLE_CHARS - 1] + "…"
+
+
+def _first_assistant(record: RequestRecord) -> int:
+    """Index of the first assistant turn, or the message count if there is none."""
+    for i, message in enumerate(record.messages):
+        if message.get("role") == "assistant":
+            return i
+    return len(record.messages)
 
 
 class _TemplatePlanner:
@@ -116,6 +124,8 @@ class _TemplatePlanner:
         for (index, label), _ in sorted(lost.items(), key=lambda kv: (kv[0][0], -kv[1])):
             self.moves.setdefault(index, _MOVE_RULES[label])  # the cause that lost the most
         self.spans = {i: self._span(i) for i in {*self.moves, *self.variant_messages}}
+        first = min((_first_assistant(r) for r in records), default=0)
+        self.history = {i for i in self.moves if i >= first}  # at or after an assistant turn
 
     def _span(self, index: int) -> GroupSpan | None:
         present = [t for r in self.records if (t := _text(r, index)) is not None]
@@ -129,7 +139,9 @@ class _TemplatePlanner:
             messages = [dict(m) for m in messages]
             for index in sorted(self.moves):
                 content, span = _text(record, index), self.spans[index]
-                if index >= final or content is None or span is None:
+                if index >= final or index >= _first_assistant(record):
+                    continue  # never rewrite conversation history
+                if content is None or span is None:
                     continue
                 lines = _varying_lines(content, span)
                 if lines is None:
@@ -146,7 +158,10 @@ class _TemplatePlanner:
             return record, moved
         return replace(record, messages=messages if moved else record.messages, tools=tools), moved
 
-    def steps(self, moved: Counter[int], changed_tools: bool) -> list[PlanStep]:
+    def steps(
+        self, moved: Counter[int], changed_tools: bool, model: str | None = None
+    ) -> list[PlanStep]:
+        """Plan steps; ``model`` names the scope when the template spans several models."""
         steps = []
         if self.tools:
             variants = len({json.dumps(r.tools) for r in self.records})
@@ -165,7 +180,8 @@ class _TemplatePlanner:
             steps.append(PlanStep(
                 rule="consolidate_template_variants", cause="template_variant", applied=False,
                 message_index=index,
-                detail=f"Message {index} comes in {versions} versions, and each is cached "
+                detail=(f"For model {model}: " if model else "")
+                + f"Message {index} comes in {versions} versions, and each is cached "
                 f"separately. Consolidate on one (the most common covers {top} of "
                 f"{len(self.records)} requests). Not applied: changing the text could change "
                 "the model's answers.",
@@ -187,7 +203,12 @@ class _TemplatePlanner:
             f"Move the {what} in message {index}{example} to the start of the final user "
             "message, so everything before it stays the same across requests."
         )
-        if not moved:
+        if index in self.history:
+            detail += (
+                f" Requests where message {index} comes after an assistant turn are left "
+                "as they are: moving it would rewrite the conversation history."
+            )
+        elif not moved:
             detail += " Not applied: no request here ends with a plain-text user message."
         cause = "dynamic_field" if rule == "move_dynamic_field_late" else "retrieval_placement"
         return PlanStep(rule=rule, cause=cause, applied=moved > 0, message_index=index,
@@ -214,8 +235,9 @@ def restructure(
     for i, template_id in enumerate(template_ids):
         members[template_id, records[i].model].append(i)
 
+    models_in: dict[str, int] = Counter(template_id for template_id, _ in members)
     out = list(records)
-    merged: dict[str, dict[tuple[str, int | None], PlanStep]] = defaultdict(dict)
+    merged: dict[str, dict[tuple[str, int | None, str], PlanStep]] = defaultdict(dict)
     for scope in sorted(members):
         indices = members[scope]
         planner = _TemplatePlanner([records[i] for i in indices], misses_by_scope[scope])
@@ -226,8 +248,11 @@ def restructure(
             moved.update(moved_here)
             changed_tools |= not _same(out[i].tools, records[i].tools)
         template_steps = merged[scope[0]]
-        for step in planner.steps(moved, changed_tools):
-            key = (step.rule, step.message_index)
+        several = models_in[scope[0]] > 1
+        for step in planner.steps(moved, changed_tools, scope[1] if several else None):
+            # Advice counts come from one model's requests, so each model keeps its own.
+            advice = several and not step.applied and step.rule == "consolidate_template_variants"
+            key = (step.rule, step.message_index, scope[1] if advice else "")
             if key not in template_steps or (step.applied and not template_steps[key].applied):
                 template_steps[key] = step
     steps = {

@@ -186,3 +186,67 @@ def test_models_sharing_a_template_are_planned_separately(renderer):
             assert same(new, by_id[new.request_id])
         else:
             assert new.messages[0]["content"] == f"Header.\n\n{STATIC}"
+
+
+# --- Review follow-ups ---------------------------------------------------------
+
+
+def chat(i, system, replies, final):
+    """A multi-turn request: system, then (user, assistant) pairs, then the final user turn."""
+    messages = [{"role": "system", "content": system}]
+    for n, reply in enumerate(replies):
+        messages.append({"role": "user", "content": f"Earlier question {n}?"})
+        messages.append({"role": "assistant", "content": reply})
+    messages.append({"role": "user", "content": final})
+    return RequestRecord(
+        request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+        messages=messages, tools=None, template_id="t",
+    )  # fmt: skip
+
+
+def test_a_prior_assistant_reply_is_never_moved(renderer):
+    replies = [f"Reply {i}: order {i}{i} ships on day {i} from warehouse {i}. " * 3
+               for i in range(5)]  # fmt: skip
+    records = [chat(i, STATIC, [replies[i]], f"Next question {i}?") for i in range(5)]
+    result, restructuring = run(records, renderer)
+    assert {m.cause.label for m in result.misses} >= {"dynamic_field"}  # the bug's trigger
+    assert all(same(a, b) for a, b in zip(restructuring.records, records, strict=True))
+    [step] = restructuring.steps["t"]
+    assert (step.rule, step.message_index, step.applied) == ("move_dynamic_field_late", 2, False)
+    assert "assistant" in step.detail
+
+
+def test_messages_before_the_first_assistant_turn_still_move(renderer):
+    records = [
+        chat(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}", ["Same reply."],
+             f"Next question {i}?")
+        for i in range(3)
+    ]  # fmt: skip
+    _, restructuring = run(records, renderer)
+    new = restructuring.records[1]
+    assert new.messages[0]["content"] == f"Header.\n\n{STATIC}"
+    assert new.messages[2] == records[1].messages[2]  # the assistant turn is untouched
+    assert new.messages[-1]["content"].startswith("Now: 2026-10-24T10:01:00Z")
+
+
+def test_the_gap_left_by_a_moved_block_ignores_its_trailing_newline(renderer):
+    """The varying line may or may not end in a newline; the shared text must still match."""
+    gaps = ["\n\n", "\n", "\n\n\n", "\n\n"]
+    records = [rec(i, f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z{gap}{STATIC}")
+               for i, gap in enumerate(gaps)]  # fmt: skip
+    _, restructuring = run(records, renderer)
+    assert len({r.messages[0]["content"] for r in restructuring.records}) == 1
+
+
+def test_a_template_over_several_models_reports_variants_per_model(renderer):
+    def variant(i, text, model):
+        return rec(i, text * 6, model=model)
+
+    a = ["Answer in English politely. ", "Answer in French politely. "]
+    records = [variant(i, a[i % 2], "alpha") for i in range(4)]
+    records += [variant(i + 4, a[i % 2], "beta") for i in range(4)]
+    _, restructuring = run(records, renderer)
+    advice = [s for s in restructuring.steps["t"] if s.rule == "consolidate_template_variants"]
+    assert len(advice) == 2
+    assert any("alpha" in s.detail for s in advice)
+    assert any("beta" in s.detail for s in advice)

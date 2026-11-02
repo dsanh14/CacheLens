@@ -74,7 +74,7 @@ class AgreementReport:
     provenance: Literal["measured", "fixture"]
     threshold: float
     judge: str
-    overall_rate: float
+    overall_rate: float | None  # None when no requests were replayed: 0 of 0 isn't 0%
     templates: tuple[TemplateAgreement, ...]  # sorted by template id
     requests: tuple[RequestAgreement, ...]  # in replay order
 
@@ -170,7 +170,7 @@ def measure_agreement(
         provenance="measured" if measured else "fixture",
         threshold=threshold,
         judge=judge.name,
-        overall_rate=sum(r.agree for r in rows) / len(rows) if rows else 0.0,
+        overall_rate=sum(r.agree for r in rows) / len(rows) if rows else None,
         templates=tuple(templates),
         requests=tuple(rows),
     )

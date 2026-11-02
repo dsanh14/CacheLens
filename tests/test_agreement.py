@@ -125,3 +125,28 @@ def test_rejects_results_that_are_not_comparable():
         measure_agreement(original, recommended, {})
     with pytest.raises(ValueError, match="threshold"):
         measure_agreement(original, recommended, templates, threshold=1.5)
+
+
+# --- Review follow-ups -------------------------------------------------------------
+
+
+def test_an_empty_replay_has_no_agreement_rate():
+    original, recommended = replayed([], [])
+    report = measure_agreement(original, recommended, {})
+    assert report.overall_rate is None  # 0 of 0 isn't 0% agreement
+    assert report.templates == () and report.requests == ()
+
+
+def test_the_same_requests_in_a_different_order_are_rejected():
+    original, _ = replayed([("a", "x", 0), ("b", "y", 0)], [("a", "x", 16), ("b", "y", 16)])
+    _, reordered = replayed([("b", "y", 0), ("a", "x", 0)], [("b", "y", 16), ("a", "x", 16)])
+    with pytest.raises(ValueError, match="same request IDs in the same order"):
+        measure_agreement(original, reordered, {"a": "T", "b": "T"})
+
+
+def test_two_measured_replays_give_a_measured_report():
+    original, recommended = replayed([("a", "x", 0)], [("a", "x", 16)])
+    measured = [r.model_copy(update={"provenance": "measured"}) for r in (original, recommended)]
+    assert measure_agreement(*measured, {"a": "T"}).provenance == "measured"
+    mixed = [measured[0], recommended]
+    assert measure_agreement(*mixed, {"a": "T"}).provenance == "fixture"

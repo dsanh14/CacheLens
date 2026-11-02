@@ -33,7 +33,7 @@ These sections from the plan are not in v0.1.0; each lands as a minor version wi
 
 - `recommendations` (Step 3): per-template plan, before/after simulated stats, prompt diff, optional template diff.
 - `cost_estimates` (Step 3): `provenance: estimated`, with pricing source and as-of date.
-- `behavior_agreement` and measured stats (Step 4): present only when the replay ran.
+- `behavior_agreement` and measured stats (Step 4): present only when the replay ran. The library's `AgreementReport` labels its numbers `measured` or `fixture`, but this contract's `Provenance` is only `simulated`, `measured` or `estimated`. When the report joins the contract, decide how `fixture` is carried (a separate label, or the report is omitted for fixture replays) so that fixture output is never shown as measured. Its `overall_rate` is `null` when no requests were replayed.
 
 ## Versioning
 

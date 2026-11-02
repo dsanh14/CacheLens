@@ -172,6 +172,15 @@ class TemplateSummary(_Model):
     top_causes: list[CauseSummary] = Field(description="Ranked by tokens_lost, descending.")
 
 
+# rule → (cause it addresses, whether it can be applied, whether it names a message)
+_RULES: dict[str, tuple[str, bool, bool]] = {
+    "move_dynamic_field_late": ("dynamic_field", True, True),
+    "move_retrieved_content_late": ("retrieval_placement", True, True),
+    "canonical_tool_order": ("schema_ordering", True, False),
+    "consolidate_template_variants": ("template_variant", False, True),
+}
+
+
 class PlanStep(_Model):
     """One change the restructurer recommends for a template."""
 
@@ -185,6 +194,18 @@ class PlanStep(_Model):
         ge=0, description="Message the step changes; None for tool-schema steps."
     )
     detail: str = Field(description="Human-readable instruction.")
+
+    @model_validator(mode="after")
+    def _matches_its_rule(self) -> PlanStep:
+        cause, can_apply, has_message = _RULES[self.rule]
+        if self.cause != cause:
+            raise ValueError(f"{self.rule} addresses cause {cause!r}, not {self.cause!r}")
+        if self.applied and not can_apply:
+            raise ValueError(f"{self.rule} is advice and is never applied")
+        if has_message != (self.message_index is not None):
+            need = "needs a message_index" if has_message else "takes no message_index"
+            raise ValueError(f"{self.rule} {need}")
+        return self
 
 
 class Recommendation(_Model):
@@ -206,6 +227,9 @@ class Recommendation(_Model):
 
     @model_validator(mode="after")
     def _after_needs_an_applied_step(self) -> Recommendation:
+        for stats in (self.before, self.after):
+            if stats is not None and stats.provenance != "simulated":
+                raise ValueError("recommendation stats must be labeled 'simulated'")
         if self.after is not None and not any(s.applied for s in self.steps):
             raise ValueError("after stats need at least one applied step")
         return self
@@ -241,9 +265,24 @@ class AnalysisResult(_Model):
     @model_validator(mode="after")
     def _cross_references(self) -> AnalysisResult:
         known = {t.template_id for t in self.templates}
+        requests = {r.request_id for r in self.requests}
+        seen: set[str] = set()
         for rec in self.recommendations:
             if rec.template_id not in known:
                 raise ValueError(f"recommendation for unknown template {rec.template_id!r}")
+            if rec.template_id in seen:
+                raise ValueError(f"duplicate recommendation for template {rec.template_id!r}")
+            seen.add(rec.template_id)
+            if rec.example_request_id is not None and rec.example_request_id not in requests:
+                raise ValueError(f"example_request_id {rec.example_request_id!r} isn't a request")
+        if self.overall_after is not None and self.overall_after.provenance != "simulated":
+            raise ValueError("overall_after must be labeled 'simulated'")
+        if self.cost_estimate is not None and (
+            (self.cost_estimate.input_cost_after_usd is None) != (self.overall_after is None)
+        ):
+            raise ValueError(
+                "overall_after and cost_estimate.input_cost_after_usd are both set or both null"
+            )
         if self.cost_estimate is not None and "estimated" not in self.metadata.provenance:
             raise ValueError("metadata.provenance must list 'estimated' when a cost is present")
         return self

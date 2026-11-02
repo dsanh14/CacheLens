@@ -10,6 +10,7 @@ from cachelens.result import (
     AnalysisResult,
     CacheStats,
     CostEstimate,
+    PlanStep,
     Recommendation,
     schema_json,
 )
@@ -242,3 +243,94 @@ def test_example_prompt_diff_hunk_headers_match_their_lines():
         assert new_n == sum(not ln.startswith("-") for ln in lines), header
         assert new_start == old_start + shift, header
         shift += new_n - old_n
+
+
+# --- review follow-ups: stricter v0.2.0 validation (frozen with the version) -----
+
+
+def _step(**overrides) -> dict:
+    step = _example()["recommendations"][0]["steps"][0]
+    return {**step, **overrides}
+
+
+def test_consolidation_is_advice_and_can_never_be_applied():
+    with pytest.raises(ValidationError, match="never applied"):
+        PlanStep.model_validate(
+            _step(rule="consolidate_template_variants", cause="template_variant", applied=True)
+        )
+
+
+@pytest.mark.parametrize(
+    ("rule", "cause"),
+    [
+        ("move_dynamic_field_late", "cold_start"),
+        ("move_retrieved_content_late", "dynamic_field"),
+        ("canonical_tool_order", "dynamic_field"),
+        ("consolidate_template_variants", "dynamic_field"),
+    ],
+)
+def test_plan_step_cause_must_match_its_rule(rule, cause):
+    index = None if rule == "canonical_tool_order" else 0
+    applied = rule not in ("consolidate_template_variants",)
+    with pytest.raises(ValidationError, match="cause"):
+        PlanStep.model_validate(_step(rule=rule, cause=cause, applied=applied, message_index=index))
+
+
+def test_tool_steps_have_no_message_index_and_message_steps_have_one():
+    with pytest.raises(ValidationError, match="message_index"):
+        PlanStep.model_validate(
+            _step(rule="canonical_tool_order", cause="schema_ordering", message_index=0)
+        )
+    with pytest.raises(ValidationError, match="message_index"):
+        PlanStep.model_validate(_step(message_index=None))
+
+
+def test_every_rule_accepts_its_own_cause():
+    PlanStep.model_validate(_step())
+    PlanStep.model_validate(_step(rule="move_retrieved_content_late", cause="retrieval_placement"))
+    PlanStep.model_validate(
+        _step(rule="canonical_tool_order", cause="schema_ordering", message_index=None)
+    )
+    PlanStep.model_validate(
+        _step(rule="consolidate_template_variants", cause="template_variant", applied=False)
+    )
+
+
+def test_cost_after_and_overall_after_come_together():
+    no_projection = _example()
+    no_projection["overall_after"] = None
+    with pytest.raises(ValidationError, match="overall_after"):
+        AnalysisResult.model_validate(no_projection)
+    no_cost = _example()
+    no_cost["cost_estimate"]["input_cost_after_usd"] = None
+    with pytest.raises(ValidationError, match="input_cost_after_usd"):
+        AnalysisResult.model_validate(no_cost)
+    neither = _example()
+    neither["overall_after"] = None
+    neither["cost_estimate"]["input_cost_after_usd"] = None
+    AnalysisResult.model_validate(neither)
+
+
+def test_projected_stats_are_simulated_never_measured():
+    rec = _recommendation()
+    for key in ("before", "after"):
+        with pytest.raises(ValidationError, match="simulated"):
+            Recommendation.model_validate({**rec, key: {**rec[key], "provenance": "measured"}})
+    example = _example()
+    example["overall_after"]["provenance"] = "measured"
+    with pytest.raises(ValidationError, match="simulated"):
+        AnalysisResult.model_validate(example)
+
+
+def test_recommendation_template_ids_are_unique():
+    example = _example()
+    example["recommendations"].append(example["recommendations"][0])
+    with pytest.raises(ValidationError, match="duplicate"):
+        AnalysisResult.model_validate(example)
+
+
+def test_example_request_must_be_a_logged_request():
+    example = _example()
+    example["recommendations"][0]["example_request_id"] = "ghost"
+    with pytest.raises(ValidationError, match="ghost"):
+        AnalysisResult.model_validate(example)

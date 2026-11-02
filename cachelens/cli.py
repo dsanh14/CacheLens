@@ -109,7 +109,10 @@ def analyze(
     ] = None,
     price: Annotated[
         str | None,
-        typer.Option(help="Estimate input cost at this pricing entry, e.g. openai/gpt-5-mini."),
+        typer.Option(
+            help="Estimate input cost at this pricing entry, e.g. openai/gpt-5-mini. "
+            "Every request is priced at this one rate, whatever its model."
+        ),
     ] = None,
     pricing: Annotated[
         Path | None,
@@ -135,10 +138,14 @@ def analyze(
             raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
     if plan is not None and _same_file(plan, output):
         raise typer.BadParameter("must differ from --output", param_hint="'--plan'")
+    table = pricing or (DEFAULT_PRICING_PATH if price is not None else None)
+    for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
+        if path is not None and table is not None and _same_file(path, table):
+            raise typer.BadParameter("refusing to overwrite the pricing table", param_hint=hint)
     chosen = None
     if price is not None:
         try:
-            prices = load_pricing(pricing or DEFAULT_PRICING_PATH)
+            prices = load_pricing(table)
         except ValueError as exc:
             raise typer.BadParameter(str(exc), param_hint="'--pricing'") from None
         if price not in prices:

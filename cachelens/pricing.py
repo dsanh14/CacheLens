@@ -37,6 +37,9 @@ def _price(key: str, entry: object) -> Price:
     def fail(problem: str) -> ValueError:
         return ValueError(f"pricing entry {key!r}: {problem}")
 
+    if not key.strip():
+        raise ValueError('a pricing entry has an empty name ([prices.""]); name it provider/model')
+
     if not isinstance(entry, dict):
         raise fail("must be a table")
     if unknown := sorted(set(entry) - set(_FIELDS)):

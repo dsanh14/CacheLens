@@ -136,3 +136,79 @@ def test_cli_reports_a_misshapen_pricing_table(tmp_path):
     run = CliRunner().invoke(app, args)
     assert run.exit_code == 2, run.output
     assert "'--pricing'" in run.output
+
+
+# --- Devin review ----------------------------------------------------------------
+
+
+def _alias(link, table, target):
+    """Make ``target`` another name for ``table``."""
+    import os
+
+    if link == "symlink":
+        target.symlink_to(table)
+    elif link == "hardlink":
+        os.link(table, target)
+    else:
+        return table
+    return target
+
+
+@pytest.mark.parametrize("option", ["-o", "--plan"])
+@pytest.mark.parametrize("link", ["same-path", "symlink", "hardlink"])
+def test_cli_never_overwrites_the_pricing_table(tmp_path, option, link):
+    path = tmp_path / "t.jsonl"
+    write_trace(generate(SynthConfig(n_requests=6, n_templates=1, seed=5,
+                                     instruction_words=(40, 80))), path)  # fmt: skip
+    table = tmp_path / "p.toml"
+    table.write_text(ENTRY)
+    clash = _alias(link, table, tmp_path / "alias")
+    other = (
+        ["--plan", str(tmp_path / "plan.txt")]
+        if option == "-o"
+        else ["-o", str(tmp_path / "r.json")]
+    )
+    args = ["analyze", str(path), option, str(clash), *other, "--tokenizer", TINY_TOKENIZER,
+            "--pricing", str(table), "--price", "x/model"]  # fmt: skip
+    before = table.read_text()
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 2, run.output
+    assert "pricing table" in run.output
+    assert table.read_text() == before
+
+
+def test_cli_never_overwrites_the_default_pricing_table(tmp_path, monkeypatch):
+    path = tmp_path / "t.jsonl"
+    write_trace(generate(SynthConfig(n_requests=6, n_templates=1, seed=5,
+                                     instruction_words=(40, 80))), path)  # fmt: skip
+    default = tmp_path / "default-pricing.toml"  # a copy, so a regression can't hurt the real one
+    default.write_text(DEFAULT_PRICING_PATH.read_text())
+    monkeypatch.setattr("cachelens.pricing.DEFAULT_PRICING_PATH", default)
+    args = ["analyze", str(path), "-o", str(default), "--tokenizer", TINY_TOKENIZER,
+            "--price", "openai/gpt-5-mini"]  # fmt: skip
+    before = default.read_text()
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 2, run.output
+    assert default.read_text() == before
+
+
+@pytest.mark.parametrize("key", ["", "  "])
+def test_load_pricing_rejects_an_empty_entry_name(tmp_path, key):
+    path = tmp_path / "p.toml"
+    path.write_text(ENTRY.replace("x/model", key))
+    with pytest.raises(ValueError, match="empty"):
+        load_pricing(path)
+
+
+def test_cli_reports_an_empty_entry_name_instead_of_a_traceback(tmp_path):
+    path = tmp_path / "t.jsonl"
+    write_trace(generate(SynthConfig(n_requests=4, n_templates=1, seed=5,
+                                     instruction_words=(40, 80))), path)  # fmt: skip
+    table = tmp_path / "p.toml"
+    table.write_text(ENTRY.replace("x/model", ""))
+    args = ["analyze", str(path), "-o", str(tmp_path / "r.json"), "--tokenizer", TINY_TOKENIZER,
+            "--pricing", str(table), "--price", ""]  # fmt: skip
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 2, run.output
+    assert "'--pricing'" in run.output
+    assert "Traceback" not in run.output

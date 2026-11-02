@@ -13,6 +13,10 @@ The simulator follows vLLM automatic prefix caching: https://docs.vllm.ai/en/lat
 - Requests are processed in timestamp order, or file order if any timestamp is missing. Timestamps without a timezone are read as UTC, so a trace that mixes both still sorts. Whether Contract 1 should require a timezone is an open question for Marc.
 - `block_size` defaults to 16 (vLLM's default) and can be set from the replay's `engine_info` (`VllmPrefixCache.from_engine_info`), so simulated and measured numbers line up.
 
+## Comparing with a replay (`cachelens/compare.py`, CAC-33)
+
+`compare()` re-simulates a replay's requests with a cold cache, the replay's `engine_info.block_size`, and the replay's fixed **input order**, not timestamp order: Contract 2 replays in input order and restarts the engine per trial. Reusing `analyze()`'s timestamp-ordered outcomes would compare two different orderings. A request is flagged when simulated and measured cached tokens differ by more than one block; prompt-token mismatches (renderer and engine tokenized differently) are reported separately. A replay whose tokenizer or chat-template hash differs from the renderer's is refused.
+
 ## Decision: recompute the last prompt token by default
 
 Like vLLM v1, at least the last prompt token is always recomputed, because the engine needs its logits. So a fully cached prompt of exactly k blocks reports k − 1 cached blocks.

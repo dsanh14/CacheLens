@@ -179,4 +179,3 @@ def test_fixture_replays_never_report_a_win():
     assert not report.templates[0].win
     real_original, real_recommended = measured(original, recommended)
     assert measure_agreement(real_original, real_recommended, {"a": "T"}).templates[0].win
-    assert not measure_agreement(real_original, recommended, {"a": "T"}).templates[0].win

@@ -21,6 +21,11 @@ def result(variant, rows, **engine):
     })  # fmt: skip
 
 
+def measured(*results):
+    """The same results labeled as real engine runs, as a vLLM replay would label them."""
+    return [r.model_copy(update={"provenance": "measured"}) for r in results]
+
+
 def replayed(original_rows, recommended_rows):
     ids = [rid for rid, _, _ in original_rows]
     records = [RequestRecord(i, None, "vllm", "m", [{"role": "user", "content": i}]) for i in ids]
@@ -48,6 +53,10 @@ def replayed(original_rows, recommended_rows):
         ("Your order ships Monday.", "your order ships monday.", False, "text"),
         ('{"a": 1}', "a is 1", False, "text"),
         ("1.0", "1", False, "text"),  # bare scalars are text, not JSON numbers
+        ('{"v": 1e400}', '{"v": 1e401}', False, "json"),  # both overflow a float to infinity
+        ('{"v": 0.1000000000000000055}', '{"v": 0.1}', False, "json"),  # beyond float precision
+        ('{"v": 1e2}', '{"v": 100}', True, "json"),  # one number, two spellings
+        ('{"v": 0.10}', '{"v": 0.1}', True, "json"),
     ],
 )
 def test_compare_outputs(a, b, agree, method):
@@ -87,6 +96,7 @@ def test_rates_and_wins_per_template():
         [("a1", "x", 16), ("a2", "y", 32), ("b1", "x", 16), ("b2", "Y?", 32), ("c1", "z", 16)],
     )
     templates = {"a1": "A", "a2": "A", "b1": "B", "b2": "B", "c1": "C"}
+    original, recommended = measured(original, recommended)
     report = measure_agreement(original, recommended, templates)
     by_id = {t.template_id: t for t in report.templates}
     assert [t.template_id for t in report.templates] == ["A", "B", "C"]
@@ -95,7 +105,7 @@ def test_rates_and_wins_per_template():
     assert (by_id["C"].rate, by_id["C"].win) == (1.0, False)  # agrees, but no cache gain
     assert by_id["A"].cached_tokens_recommended == 48
     assert report.overall_rate == pytest.approx(4 / 5)
-    assert report.provenance == "fixture"
+    assert report.provenance == "measured"
     assert report.judge == "none"
     assert [r.agree for r in report.requests] == [True, True, True, False, True]
 
@@ -103,6 +113,7 @@ def test_rates_and_wins_per_template():
 def test_threshold_is_inclusive():
     rows = [(f"r{i}", "same" if i else "diff", 0) for i in range(20)]
     original, recommended = replayed(rows, [(rid, "same", 16) for rid, _, _ in rows])
+    original, recommended = measured(original, recommended)
     templates = dict.fromkeys((r for r, _, _ in rows), "T")
     assert measure_agreement(original, recommended, templates, threshold=0.95).templates[0].win
     assert not measure_agreement(original, recommended, templates, threshold=0.96).templates[0].win
@@ -146,7 +157,20 @@ def test_the_same_requests_in_a_different_order_are_rejected():
 
 def test_two_measured_replays_give_a_measured_report():
     original, recommended = replayed([("a", "x", 0)], [("a", "x", 16)])
-    measured = [r.model_copy(update={"provenance": "measured"}) for r in (original, recommended)]
-    assert measure_agreement(*measured, {"a": "T"}).provenance == "measured"
-    mixed = [measured[0], recommended]
+    real = measured(original, recommended)
+    assert measure_agreement(*real, {"a": "T"}).provenance == "measured"
+    mixed = [real[0], recommended]
     assert measure_agreement(*mixed, {"a": "T"}).provenance == "fixture"
+
+
+def test_fixture_replays_never_report_a_win():
+    """Fake outputs aren't evidence of a performance win, however much they gain."""
+    original, recommended = replayed([("a", "x", 0)], [("a", "x", 32)])
+    report = measure_agreement(original, recommended, {"a": "T"})
+    assert report.provenance == "fixture"
+    assert report.templates[0].rate == 1.0
+    assert report.templates[0].cached_tokens_recommended == 32
+    assert not report.templates[0].win
+    real_original, real_recommended = measured(original, recommended)
+    assert measure_agreement(real_original, real_recommended, {"a": "T"}).templates[0].win
+    assert not measure_agreement(real_original, recommended, {"a": "T"}).templates[0].win

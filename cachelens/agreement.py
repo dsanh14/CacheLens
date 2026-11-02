@@ -7,7 +7,8 @@ the outputs of a replay of both variants (Contract 2), request by request.
 Two outputs agree when
 
 1. both parse as a JSON object or array and the parsed values are equal (key order
-   and whitespace don't matter; ``true`` is not ``1``, though ``1`` is ``1.0``), or
+   and whitespace don't matter; ``true`` is not ``1``, though ``1`` is ``1.0``; numbers
+   compare exactly, not as floats, so ``1e400`` is not ``1e401``), or
 2. otherwise, their text is equal after normalization: Unicode NFC, runs of
    whitespace collapsed to one space, ends stripped. Case and punctuation count.
 
@@ -18,7 +19,8 @@ stretch goal and would plug in here. Nothing in this module calls a model.
 Exact comparison is only meaningful for deterministic outputs; Contract 2 replays
 at temperature 0. A template's recommendation counts as a **win** only when its
 agreement rate is at least ``threshold`` *and* the replay measured more cached
-tokens for the recommended prompts. A cache gain alone never counts.
+tokens for the recommended prompts. A cache gain alone never counts, and neither does
+a fixture replay: only two ``measured`` replays can report a win (Contract 2).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal, Protocol
 
 from cachelens.replay import ReplayResult
@@ -87,7 +90,7 @@ def _json(text: str) -> object | None:
     """Parsed JSON object or array; None for scalars and for NaN or Infinity, which
     aren't JSON (and NaN never equals itself), so those compare as text."""
     try:
-        value = json.loads(text, parse_constant=_reject_constant)
+        value = json.loads(text, parse_float=Decimal, parse_constant=_reject_constant)
     except ValueError:
         return None
     return value if isinstance(value, dict | list) else None
@@ -145,6 +148,7 @@ def measure_agreement(
     if missing := [i for i in ids if i not in template_of]:
         raise ValueError(f"no template for request(s): {', '.join(missing)}")
     judge = judge or NoJudge()
+    measured = original.provenance == recommended.provenance == "measured"
 
     rows = []
     by_template: dict[str, list[tuple[bool, int, int]]] = defaultdict(list)
@@ -163,9 +167,8 @@ def measure_agreement(
         templates.append(TemplateAgreement(
             template_id=tid, request_count=len(group), agreed=agreed, rate=rate,
             cached_tokens_original=cached_before, cached_tokens_recommended=cached_after,
-            win=rate >= threshold and cached_after > cached_before,
+            win=measured and rate >= threshold and cached_after > cached_before,
         ))  # fmt: skip
-    measured = original.provenance == recommended.provenance == "measured"
     return AgreementReport(
         provenance="measured" if measured else "fixture",
         threshold=threshold,

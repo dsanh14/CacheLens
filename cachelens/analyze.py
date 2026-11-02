@@ -131,11 +131,12 @@ def _resimulate(
             tokens = rendered.token_ids
             tid, rid = a.template.template_id, record.request_id
             if tid not in diffs:
-                diff = difflib.unified_diff(
+                diff = list(difflib.unified_diff(
                     a.rendered.text.splitlines(), rendered.text.splitlines(),
                     f"{rid} (original)", f"{rid} (recommended)", n=1, lineterm="",
-                )  # fmt: skip
-                diffs[tid] = (rid, "\n".join(diff) + "\n")
+                ))  # fmt: skip
+                if diff:  # a record that renders the same has nothing to show
+                    diffs[tid] = (rid, "\n".join(diff) + "\n")
         outcomes.append(cache.process(tokens, extra_keys=(record.model,)))
     return _Projection(outcomes, diffs)
 
@@ -284,5 +285,9 @@ def analyze(
         ],
         misses=misses,
         recommendations=recommendations,
-        overall_after=_outcome_stats(projection.outcomes),
+        overall_after=(
+            _outcome_stats(projection.outcomes)
+            if any(s.applied for steps in restructuring.steps.values() for s in steps)
+            else None  # nothing was applied, so there is nothing to project
+        ),
     )

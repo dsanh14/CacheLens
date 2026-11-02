@@ -207,3 +207,41 @@ def test_cli_analyze_refuses_a_plan_that_would_overwrite_the_result(tmp_path, tr
     assert run.exit_code == 2, run.output
     assert "'--plan'" in run.output
     assert not out.exists() or out.read_text() == "{}"
+
+
+# --- Review follow-ups ---------------------------------------------------------
+
+
+def _clean_log():
+    system = "Follow the support policy carefully and answer politely. " * 6
+    return [
+        RequestRecord(
+            request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+            messages=[{"role": "system", "content": system},
+                      {"role": "user", "content": f"Question number {i}?"}],
+            tools=None, template_id="t",
+        )
+        for i in range(4)
+    ]  # fmt: skip
+
+
+def test_nothing_to_project_leaves_the_projection_null(renderer):
+    result = analyze(_clean_log(), CONFIG, renderer)
+    assert result.recommendations == []
+    assert result.overall_after is None
+
+
+def test_a_projection_exists_when_a_step_was_applied(result):
+    assert any(s.applied for r in result.recommendations for s in r.steps)
+    assert result.overall_after is not None
+    assert result.overall_after.provenance == "simulated"
+
+
+def test_a_changed_record_that_renders_the_same_has_no_prompt_diff(renderer):
+    from dataclasses import replace
+
+    from cachelens.analyze import _resimulate, simulate
+
+    analyzed = simulate(_clean_log(), CONFIG, renderer)
+    same_text = [replace(a.record) for a in analyzed]  # new objects, identical content
+    assert _resimulate(analyzed, same_text, CONFIG, renderer).diffs == {}

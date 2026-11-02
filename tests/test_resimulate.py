@@ -46,13 +46,13 @@ def test_advice_only_template_variants_have_no_after_stats(renderer):
     assert result.recommendations
     for rec in result.recommendations:
         assert rec.after is None and rec.prompt_diff is None
-    assert result.overall_after == result.overall
+    assert result.overall_after is None
 
 
 def test_clean_trace_projects_no_change(renderer):
     result = single_fault("clean", renderer)
     assert result.recommendations == []
-    assert result.overall_after == result.overall
+    assert result.overall_after is None
 
 
 def test_prompt_diff_shows_the_moved_line(renderer):

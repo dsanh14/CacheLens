@@ -153,6 +153,15 @@ def test_mismatched_engine_identity_is_refused(records, renderer, override, matc
         compare(records, _replay(records, renderer, **override), renderer)
 
 
+def test_the_template_hash_matches_whatever_the_case_of_its_hex_digits(records, renderer):
+    """The contract allows upper- and lowercase hex, and a digest is the same either way."""
+    prefix, digest = renderer.chat_template_hash.split(":")
+    upper = f"{prefix}:{digest.upper()}"
+    assert upper != renderer.chat_template_hash  # the case the renderer never emits
+    replay = _replay(records, renderer, chat_template_hash=upper)
+    assert compare(records, replay, renderer).requests
+
+
 def test_replay_that_does_not_join_back_is_refused(records, renderer):
     replay = _replay(records, renderer)
     with pytest.raises(ValueError, match="request IDs"):

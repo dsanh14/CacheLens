@@ -87,7 +87,8 @@ def compare(
             f"replay tokenizer {info.tokenizer_id!r} does not match the renderer's "
             f"{renderer.tokenizer_id!r}"
         )
-    if info.chat_template_hash != renderer.chat_template_hash:
+    # The contract allows upper- and lowercase hex digits; a digest is equal either way.
+    if info.chat_template_hash.lower() != renderer.chat_template_hash.lower():
         raise ValueError("replay chat template hash does not match the renderer's")
     if [r.request_id for r in records] != [r.request_id for r in replay.requests]:
         raise ValueError("replay request IDs must match the records in the same order")

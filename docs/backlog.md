@@ -193,7 +193,7 @@
 
 ### CAC-29 · Cost projection from pricing table
 - **Owner:** Diego · **Cycle:** C4 · **Estimate:** 2 · **Labels:** `feature`, `analysis-core`
-- A YAML pricing table where each entry has cached and uncached prices, a source URL, and an as-of date.
+- A TOML pricing table where each entry has cached and uncached prices, a source URL, and an as-of date.
 - **Acceptance:** output is labeled "estimated from published pricing."
 
 ### CAC-30 · Report: recommendations view

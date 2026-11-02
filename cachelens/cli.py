@@ -107,10 +107,27 @@ def analyze(
     plan: Annotated[
         Path | None, typer.Option(help="Also write the restructuring plan as text here.")
     ] = None,
+    price: Annotated[
+        str | None,
+        typer.Option(
+            help="Estimate input cost at this pricing entry, e.g. openai/gpt-5-mini. "
+            "Every request is priced at this one rate, whatever its model."
+        ),
+    ] = None,
+    pricing: Annotated[
+        Path | None,
+        typer.Option(
+            help="Pricing table (TOML) to read --price from; default: the bundled one.",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+        ),
+    ] = None,
 ) -> None:
     """Simulate prefix caching over a request log and write an AnalysisResult."""
     from cachelens.analyze import AnalysisConfig
     from cachelens.analyze import analyze as run_analysis
+    from cachelens.pricing import DEFAULT_PRICING_PATH, load_pricing, with_cost
     from cachelens.records import read_jsonl
     from cachelens.render import Renderer
     from cachelens.restructure import format_plan
@@ -121,6 +138,22 @@ def analyze(
             raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
     if plan is not None and _same_file(plan, output):
         raise typer.BadParameter("must differ from --output", param_hint="'--plan'")
+    table = pricing or (DEFAULT_PRICING_PATH if price is not None else None)
+    for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
+        if path is not None and table is not None and _same_file(path, table):
+            raise typer.BadParameter("refusing to overwrite the pricing table", param_hint=hint)
+    chosen = None
+    if price is not None:
+        try:
+            prices = load_pricing(table)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="'--pricing'") from None
+        if price not in prices:
+            known = ", ".join(sorted(prices)) or "none"
+            raise typer.BadParameter(
+                f"no pricing entry {price!r}; known: {known}", param_hint="'--price'"
+            )
+        chosen = prices[price]
     try:
         records = read_jsonl(trace)
     except ValueError as exc:
@@ -138,6 +171,8 @@ def analyze(
         res = run_analysis(records, config, renderer)
     except ValueError as exc:  # e.g. a request the chat template can't render
         raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
+    if chosen is not None:
+        res = with_cost(res, chosen)
     output.write_text(res.model_dump_json(indent=2) + "\n")
     typer.echo(_summary(res))
     typer.echo(f"wrote {output}")
@@ -163,4 +198,17 @@ def _summary(res: result.AnalysisResult) -> str:
     rows.append(("ALL", str(o.request_count), f"{o.hit_rate:.0%}", f"{o.cached_token_share:.1%}"))
     widths = [max(len(r[c]) for r in rows) for c in range(4)]
     lines = ["  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)) for r in rows]
-    return "Prefix reuse (simulated, vLLM rules)\n" + "\n".join(lines)
+    text = "Prefix reuse (simulated, vLLM rules)\n" + "\n".join(lines)
+    if res.overall_after is not None:
+        text += f"\nAfter recommendations: {res.overall_after.cached_token_share:.1%} (simulated)"
+    if (cost := res.cost_estimate) is not None:
+        after = (
+            f" -> ${cost.input_cost_after_usd:,.4f}"
+            if cost.input_cost_after_usd is not None
+            else ""
+        )
+        text += (
+            f"\nInput cost: ${cost.input_cost_before_usd:,.4f}{after} (estimated from published "
+            f"pricing: {cost.pricing_key}, as of {cost.as_of})"
+        )
+    return text

@@ -165,3 +165,83 @@ def test_cli_analyze_reports_a_request_it_cannot_render(tmp_path):
     run = _cli(path, "-o", tmp_path / "r.json")
     assert run.exit_code == 2, run.output
     assert "Invalid value" in run.output and "img-1" in run.output
+
+
+def test_cli_analyze_writes_a_readable_plan(tmp_path, trace):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    plan = tmp_path / "plan.txt"
+    run = _cli(path, "-o", tmp_path / "r.json", "--plan", plan)
+    assert run.exit_code == 0, run.output
+    parsed = AnalysisResult.model_validate_json((tmp_path / "r.json").read_text())
+    assert parsed.recommendations
+    text = plan.read_text()
+    assert all(r.template_id in text for r in parsed.recommendations)
+    assert f"wrote {plan}" in run.output
+
+
+def test_cli_analyze_refuses_to_write_the_plan_over_its_input(tmp_path, trace):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    before = path.read_text()
+    run = _cli(path, "-o", tmp_path / "r.json", "--plan", path)
+    assert run.exit_code == 2, run.output
+    assert path.read_text() == before
+    assert not (tmp_path / "r.json").exists()
+
+
+@pytest.mark.parametrize("alias", ["same-path", "symlink", "new-symlink"])
+def test_cli_analyze_refuses_a_plan_that_would_overwrite_the_result(tmp_path, trace, alias):
+    path = tmp_path / "trace.jsonl"
+    write_trace(trace, path)
+    out = tmp_path / "r.json"
+    plan = out
+    if alias == "symlink":
+        out.write_text("{}")
+        plan = tmp_path / "plan.txt"
+        plan.symlink_to(out)
+    elif alias == "new-symlink":  # neither exists yet
+        plan = tmp_path / "plan.txt"
+        plan.symlink_to(out)
+    run = _cli(path, "-o", out, "--plan", plan)
+    assert run.exit_code == 2, run.output
+    assert "'--plan'" in run.output
+    assert not out.exists() or out.read_text() == "{}"
+
+
+# --- Review follow-ups ---------------------------------------------------------
+
+
+def _clean_log():
+    system = "Follow the support policy carefully and answer politely. " * 6
+    return [
+        RequestRecord(
+            request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+            messages=[{"role": "system", "content": system},
+                      {"role": "user", "content": f"Question number {i}?"}],
+            tools=None, template_id="t",
+        )
+        for i in range(4)
+    ]  # fmt: skip
+
+
+def test_nothing_to_project_leaves_the_projection_null(renderer):
+    result = analyze(_clean_log(), CONFIG, renderer)
+    assert result.recommendations == []
+    assert result.overall_after is None
+
+
+def test_a_projection_exists_when_a_step_was_applied(result):
+    assert any(s.applied for r in result.recommendations for s in r.steps)
+    assert result.overall_after is not None
+    assert result.overall_after.provenance == "simulated"
+
+
+def test_a_changed_record_that_renders_the_same_has_no_prompt_diff(renderer):
+    from dataclasses import replace
+
+    from cachelens.analyze import _resimulate, simulate
+
+    analyzed = simulate(_clean_log(), CONFIG, renderer)
+    same_text = [replace(a.record) for a in analyzed]  # new objects, identical content
+    assert _resimulate(analyzed, same_text, CONFIG, renderer).diffs == {}

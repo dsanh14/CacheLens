@@ -52,7 +52,7 @@ EXCERPT_CHARS = 120
 
 
 @dataclass(frozen=True)
-class _GroupSpan:
+class GroupSpan:
     """How one message varies across a template group."""
 
     prefix: int  # chars shared by every request at the start of the message
@@ -81,12 +81,13 @@ def _shared_start(strings: list[str]) -> int:
     return n
 
 
-def _group_span(contents: list[str]) -> _GroupSpan:
+def group_span_of(contents: list[str]) -> GroupSpan:
+    """The shared start and end of ``contents``, and what varies between them."""
     prefix = _shared_start(contents)
     suffix = _shared_start([c[::-1] for c in contents])
     suffix = min(suffix, min(len(c) for c in contents) - prefix)
     values = Counter(c[prefix : len(c) - suffix] for c in contents)
-    return _GroupSpan(prefix, suffix, values, len(contents))
+    return GroupSpan(prefix, suffix, values, len(contents))
 
 
 def _canonical_tools(tools: list[dict[str, Any]]) -> str:
@@ -126,18 +127,18 @@ class MissClassifier:
         self.analyzed = analyzed
         self.findings = findings
         self.block_size = block_size
-        self._group_spans: dict[tuple[str, str, int], _GroupSpan | None] = {}
+        self._group_spans: dict[tuple[str, str, int], GroupSpan | None] = {}
         self._members: dict[tuple[str, str], list[AnalyzedRequest]] = {}
         for req in analyzed:
             self._members.setdefault(_scope(req), []).append(req)
 
-    def group_span(self, scope: tuple[str, str], message_index: int) -> _GroupSpan | None:
+    def group_span(self, scope: tuple[str, str], message_index: int) -> GroupSpan | None:
         """How message ``message_index`` varies across the requests in ``scope``."""
         key = (*scope, message_index)
         if key not in self._group_spans:
             contents = [_content(r, message_index) for r in self._members[scope]]
             present = [c for c in contents if c is not None]
-            self._group_spans[key] = _group_span(present) if present else None
+            self._group_spans[key] = group_span_of(present) if present else None
         return self._group_spans[key]
 
     def classify(self, position: int) -> MissCause:

@@ -104,16 +104,23 @@ def analyze(
         int | None,
         typer.Option(min=1, help="Simulated cache capacity in blocks (default unbounded)."),
     ] = None,
+    plan: Annotated[
+        Path | None, typer.Option(help="Also write the restructuring plan as text here.")
+    ] = None,
 ) -> None:
     """Simulate prefix caching over a request log and write an AnalysisResult."""
     from cachelens.analyze import AnalysisConfig
     from cachelens.analyze import analyze as run_analysis
     from cachelens.records import read_jsonl
     from cachelens.render import Renderer
+    from cachelens.restructure import format_plan
 
     # Cheap checks first, so a bad option fails before the tokenizer loads.
-    if output.exists() and os.path.samefile(output, trace):
-        raise typer.BadParameter("refusing to overwrite the input log", param_hint="'--output'")
+    for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
+        if path is not None and _same_file(path, trace):
+            raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
+    if plan is not None and _same_file(plan, output):
+        raise typer.BadParameter("must differ from --output", param_hint="'--plan'")
     try:
         records = read_jsonl(trace)
     except ValueError as exc:
@@ -134,6 +141,16 @@ def analyze(
     output.write_text(res.model_dump_json(indent=2) + "\n")
     typer.echo(_summary(res))
     typer.echo(f"wrote {output}")
+    if plan is not None:
+        plan.write_text(format_plan(res.recommendations))
+        typer.echo(f"wrote {plan}")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True when ``a`` and ``b`` name one file: same path, symlink, or hard link."""
+    if a.exists() and b.exists():
+        return os.path.samefile(a, b)
+    return a.resolve() == b.resolve()
 
 
 def _summary(res: result.AnalysisResult) -> str:

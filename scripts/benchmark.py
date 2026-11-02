@@ -41,7 +41,10 @@ def main() -> None:
     print(f"render only: {render_s:.1f} s")
     print(f"full analyze (render + group + simulate + diagnose + re-simulate): {total_s:.1f} s")
     print(f"overall simulated cached-token share: {result.overall.cached_token_share:.1%}")
-    print(f"after recommendations (simulated): {result.overall_after.cached_token_share:.1%}")
+    if result.overall_after is None:  # no step was applied, so there is nothing to project
+        print("after recommendations: none (no step applied)")
+    else:
+        print(f"after recommendations (simulated): {result.overall_after.cached_token_share:.1%}")
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@
 These sections from the plan are not in v0.2.0; each lands as a minor version with its own review:
 
 - The optional Jinja template diff (CAC-28).
-- `behavior_agreement` and measured stats (Step 4): present only when the replay ran. The agreement check (CAC-32) ships first as a library result; it joins this contract once Verify runs end to end and its shape is settled.
+- `behavior_agreement` and measured stats (Step 4): present only when the replay ran. The agreement check (CAC-32) ships first as a library result; it joins this contract once Verify runs end to end and its shape is settled. The library's `AgreementReport` labels its numbers `measured` or `fixture`, but this contract's `Provenance` is only `simulated`, `measured` or `estimated`. When the report joins the contract, decide how `fixture` is carried (a separate label, or the report is omitted for fixture replays) so that fixture output is never shown as measured. Its `overall_rate` is `null` when no requests were replayed.
 
 ## Versioning
 

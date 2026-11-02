@@ -142,6 +142,11 @@ def measure_agreement(
         )
     if original.engine_info != recommended.engine_info:
         raise ValueError("the two replays ran on different engines; outputs aren't comparable")
+    if original.provenance != recommended.provenance:
+        raise ValueError(
+            f"the replays have different provenance ({original.provenance!r} and "
+            f"{recommended.provenance!r}); a real run can't be compared with a fixture"
+        )
     ids = [r.request_id for r in original.requests]
     if ids != [r.request_id for r in recommended.requests]:
         raise ValueError("the two replays must cover the same request IDs in the same order")

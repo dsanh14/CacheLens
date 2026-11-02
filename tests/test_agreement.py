@@ -159,8 +159,14 @@ def test_two_measured_replays_give_a_measured_report():
     original, recommended = replayed([("a", "x", 0)], [("a", "x", 16)])
     real = measured(original, recommended)
     assert measure_agreement(*real, {"a": "T"}).provenance == "measured"
-    mixed = [real[0], recommended]
-    assert measure_agreement(*mixed, {"a": "T"}).provenance == "fixture"
+    assert measure_agreement(original, recommended, {"a": "T"}).provenance == "fixture"
+
+
+def test_a_measured_replay_is_never_compared_with_a_fixture():
+    original, recommended = replayed([("a", "x", 0)], [("a", "x", 16)])
+    real_original, _ = measured(original, recommended)
+    with pytest.raises(ValueError, match="provenance"):
+        measure_agreement(real_original, recommended, {"a": "T"})
 
 
 def test_fixture_replays_never_report_a_win():

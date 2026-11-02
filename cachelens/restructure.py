@@ -68,13 +68,18 @@ def _varying_lines(content: str, span: GroupSpan) -> tuple[int, int] | None:
 
 
 def _cut(content: str, start: int, end: int) -> str:
-    """``content`` without ``[start, end)``, joining what's left with one paragraph break.
+    """``content`` without ``[start, end)``.
 
-    The break is fixed, not taken from the removed block's edges: whether a varying
-    value happens to end in a newline mustn't change the text that stays behind.
+    When text is left on both sides they are joined with one paragraph break, a fixed
+    one: whether a varying value happens to end in a newline mustn't change the text
+    that stays behind. When only one side has text, it is kept exactly as it was, so
+    shared blank lines at the edge of a message aren't lost.
     """
-    head, tail = content[:start].rstrip("\n"), content[end:].lstrip("\n")
-    return f"{head}\n\n{tail}" if head and tail else head or tail
+    before, after = content[:start], content[end:]
+    head, tail = before.rstrip("\n"), after.lstrip("\n")
+    if head and tail:
+        return f"{head}\n\n{tail}"
+    return before if head else after
 
 
 def _canonical_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -158,10 +163,7 @@ class _TemplatePlanner:
             return record, moved
         return replace(record, messages=messages if moved else record.messages, tools=tools), moved
 
-    def steps(
-        self, moved: Counter[int], changed_tools: bool, model: str | None = None
-    ) -> list[PlanStep]:
-        """Plan steps; ``model`` names the scope when the template spans several models."""
+    def steps(self, moved: Counter[int], changed_tools: bool) -> list[PlanStep]:
         steps = []
         if self.tools:
             variants = len({json.dumps(r.tools) for r in self.records})
@@ -180,8 +182,7 @@ class _TemplatePlanner:
             steps.append(PlanStep(
                 rule="consolidate_template_variants", cause="template_variant", applied=False,
                 message_index=index,
-                detail=(f"For model {model}: " if model else "")
-                + f"Message {index} comes in {versions} versions, and each is cached "
+                detail=f"Message {index} comes in {versions} versions, and each is cached "
                 f"separately. Consolidate on one (the most common covers {top} of "
                 f"{len(self.records)} requests). Not applied: changing the text could change "
                 "the model's answers.",
@@ -224,8 +225,9 @@ def restructure(
     no content cause get no steps, and their records come back unchanged.
 
     Like the classifier, plans are made per (template, model): the cache keys blocks
-    by model, and another model's prompts mustn't widen the span that moves. Their
-    steps are then merged per template, a step counting as applied if any model's was.
+    by model, and another model's prompts mustn't widen the span that moves. When a
+    template spans several models, each model keeps its own steps, labeled with the
+    model, because what applies (and the counts in the advice) can differ between them.
     """
     model_of = {r.request_id: r.model for r in records}
     misses_by_scope: dict[tuple[str, str], list[Miss]] = defaultdict(list)
@@ -249,12 +251,10 @@ def restructure(
             changed_tools |= not _same(out[i].tools, records[i].tools)
         template_steps = merged[scope[0]]
         several = models_in[scope[0]] > 1
-        for step in planner.steps(moved, changed_tools, scope[1] if several else None):
-            # Advice counts come from one model's requests, so each model keeps its own.
-            advice = several and not step.applied and step.rule == "consolidate_template_variants"
-            key = (step.rule, step.message_index, scope[1] if advice else "")
-            if key not in template_steps or (step.applied and not template_steps[key].applied):
-                template_steps[key] = step
+        for step in planner.steps(moved, changed_tools):
+            if several:  # what applies can differ by model, so each model keeps its own step
+                step = step.model_copy(update={"detail": f"For model {scope[1]}: {step.detail}"})
+            template_steps[step.rule, step.message_index, scope[1] if several else ""] = step
     steps = {
         tid: sorted(by_key.values(), key=_step_order)
         for tid, by_key in sorted(merged.items())

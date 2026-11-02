@@ -250,3 +250,30 @@ def test_a_template_over_several_models_reports_variants_per_model(renderer):
     assert len(advice) == 2
     assert any("alpha" in s.detail for s in advice)
     assert any("beta" in s.detail for s in advice)
+
+
+# --- Devin review ---------------------------------------------------------------
+
+
+def test_a_block_at_the_start_of_a_message_leaves_the_shared_blank_lines(renderer):
+    records = [rec(i, f"Now: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}") for i in range(3)]
+    _, restructuring = run(records, renderer)
+    assert {r.messages[0]["content"] for r in restructuring.records} == {f"\n\n{STATIC}"}
+
+
+def test_a_block_at_the_end_of_a_message_leaves_the_shared_blank_lines(renderer):
+    records = [rec(i, f"{STATIC}\n\nNow: 2026-10-24T10:{i:02d}:00Z") for i in range(3)]
+    _, restructuring = run(records, renderer)
+    assert {r.messages[0]["content"] for r in restructuring.records} == {f"{STATIC}\n\n"}
+
+
+def test_models_that_differ_in_what_applies_get_their_own_labeled_step(renderer):
+    def system(i):
+        return f"Header.\nNow: 2026-10-24T10:{i:02d}:00Z\n\n{STATIC}"
+
+    records = [rec(i, system(i), model="a") for i in range(3)]
+    records += [rec(i, system(i), model="b", final_role="tool") for i in range(3, 6)]
+    _, restructuring = run(records, renderer)
+    steps = restructuring.steps["t"]
+    assert [s.applied for s in steps] == [True, False]  # a's step moved text, b's could not
+    assert "model a" in steps[0].detail and "model b" in steps[1].detail

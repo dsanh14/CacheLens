@@ -6,8 +6,8 @@ from conftest import TINY_TOKENIZER
 
 from cachelens.analyze import AnalysisConfig, analyze
 from cachelens.records import RequestRecord
-from cachelens.restructure import format_plan, restructure
-from cachelens.result import AnalysisResult
+from cachelens.restructure import _collapse_history, format_plan, restructure
+from cachelens.result import AnalysisResult, PlanStep
 from cachelens.synth import SynthConfig, generate
 
 B = 16
@@ -277,3 +277,73 @@ def test_models_that_differ_in_what_applies_get_their_own_labeled_step(renderer)
     steps = restructuring.steps["t"]
     assert [s.applied for s in steps] == [True, False]  # a's step moved text, b's could not
     assert "model a" in steps[0].detail and "model b" in steps[1].detail
+
+
+# --- Plans for conversations that grow ---------------------------------------------
+
+
+def growing_conversations(count=4, turns=5):
+    """Agent-style logs: each request resends its history plus one more assistant turn."""
+    records = []
+    for c in range(count):
+        task = f"Task {c}: fix the bug in module {c} please."
+        messages = [{"role": "system", "content": STATIC}, {"role": "user", "content": task}]
+        for k in range(turns):
+            records.append(RequestRecord(
+                request_id=f"c{c}-{k}", timestamp=None, provider="vllm", model="m",
+                messages=[dict(m) for m in messages], tools=None, template_id="t",
+            ))  # fmt: skip
+            messages.append({"role": "assistant", "content": f"Step {k} of {c}: I will inspect "
+                             f"file {c}{k} and run the tests now. " * 3})  # fmt: skip
+            messages.append({"role": "user", "content": f"Observation {k} for {c}: line {c}{k}."})
+    return records
+
+
+def test_a_growing_conversation_gets_one_note_not_one_per_assistant_turn(renderer):
+    records = growing_conversations()
+    result, restructuring = run(records, renderer)
+    assert (
+        len(
+            {
+                m.cause.evidence.facts.get("message_index")
+                for m in result.misses
+                if m.cause.label == "template_variant"
+            }
+        )
+        > 1
+    )  # the noise this guards against
+    steps = restructuring.steps["t"]
+    assert len(steps) == 1
+    [step] = steps
+    assert (step.rule, step.applied) == ("consolidate_template_variants", False)
+    assert step.message_index == 2
+    assert "2, 4, 6" in step.detail and "3 in all" in step.detail
+    assert "assistant" in step.detail
+
+
+def _advice(index, rule="consolidate_template_variants", cause="template_variant"):
+    return PlanStep(rule=rule, cause=cause, applied=False, message_index=index,
+                    detail=f"Message {index} comes in 3 versions.")  # fmt: skip
+
+
+def test_collapse_merges_history_steps_per_rule_and_keeps_the_rest():
+    steps = [_advice(0), _advice(2), _advice(4),
+             _advice(6, "move_retrieved_content_late", "retrieval_placement"),
+             _advice(8, "move_retrieved_content_late", "retrieval_placement")]  # fmt: skip
+    out = _collapse_history(steps, history={2, 4, 6, 8})
+    assert [(s.rule, s.message_index) for s in out] == [
+        ("consolidate_template_variants", 0),  # before any assistant turn: kept as it was
+        ("consolidate_template_variants", 2),
+        ("move_retrieved_content_late", 6),
+    ]
+    assert out[0] == steps[0]
+    assert "2, 4" in out[1].detail and "2 in all" in out[1].detail
+    assert "6, 8" in out[2].detail
+    assert not any(s.applied for s in out)
+
+
+def test_collapse_leaves_a_lone_history_step_and_applied_steps_alone():
+    lone = _advice(2)
+    applied = PlanStep(rule="move_dynamic_field_late", cause="dynamic_field", applied=True,
+                       message_index=4, detail="Moved.")  # fmt: skip
+    assert _collapse_history([lone, applied], history={2, 4}) == [lone, applied]

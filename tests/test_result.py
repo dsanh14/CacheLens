@@ -306,6 +306,7 @@ def test_cost_after_and_overall_after_come_together():
     with pytest.raises(ValidationError, match="input_cost_after_usd"):
         AnalysisResult.model_validate(no_cost)
     neither = _example()
+    neither["recommendations"] = []  # nothing applied, so nothing to project
     neither["overall_after"] = None
     neither["cost_estimate"]["input_cost_after_usd"] = None
     AnalysisResult.model_validate(neither)
@@ -334,3 +335,44 @@ def test_example_request_must_be_a_logged_request():
     example["recommendations"][0]["example_request_id"] = "ghost"
     with pytest.raises(ValidationError, match="ghost"):
         AnalysisResult.model_validate(example)
+
+
+# --- Devin review: the other direction of each rule ---------------------------------
+
+
+def test_example_request_must_belong_to_the_recommendations_template():
+    example = _example()
+    other = json.loads(json.dumps(example["templates"][0]))
+    other["template_id"] = "other"
+    example["templates"].append(other)
+    example["requests"][0]["template_id"] = "other"  # r1 now belongs to another template
+    example["recommendations"][0]["example_request_id"] = "r1"
+    with pytest.raises(ValidationError, match="template"):
+        AnalysisResult.model_validate(example)
+
+
+def test_an_applied_step_needs_after_stats():
+    rec = _recommendation(after=None, example_request_id=None, prompt_diff=None)
+    with pytest.raises(ValidationError, match="exactly when"):
+        Recommendation.model_validate(rec)
+
+
+def test_overall_after_exists_exactly_when_a_step_was_applied():
+    advice = {
+        "rule": "consolidate_template_variants", "cause": "template_variant", "applied": False,
+        "message_index": 0, "detail": "Consolidate on one version.",
+    }  # fmt: skip
+    nothing_applied = _example()
+    nothing_applied["recommendations"] = [
+        _recommendation(steps=[advice], after=None, example_request_id=None, prompt_diff=None)
+    ]
+    with pytest.raises(ValidationError, match="overall_after"):
+        AnalysisResult.model_validate(nothing_applied)  # a projection with no applied step
+    nothing_applied["overall_after"] = None
+    nothing_applied["cost_estimate"]["input_cost_after_usd"] = None
+    AnalysisResult.model_validate(nothing_applied)
+    no_projection = _example()
+    no_projection["overall_after"] = None
+    no_projection["cost_estimate"]["input_cost_after_usd"] = None
+    with pytest.raises(ValidationError, match="overall_after"):
+        AnalysisResult.model_validate(no_projection)  # a step was applied but nothing projected

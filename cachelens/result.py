@@ -230,8 +230,8 @@ class Recommendation(_Model):
         for stats in (self.before, self.after):
             if stats is not None and stats.provenance != "simulated":
                 raise ValueError("recommendation stats must be labeled 'simulated'")
-        if self.after is not None and not any(s.applied for s in self.steps):
-            raise ValueError("after stats need at least one applied step")
+        if (self.after is not None) != any(s.applied for s in self.steps):
+            raise ValueError("after stats are present exactly when a step is applied")
         return self
 
 
@@ -265,7 +265,7 @@ class AnalysisResult(_Model):
     @model_validator(mode="after")
     def _cross_references(self) -> AnalysisResult:
         known = {t.template_id for t in self.templates}
-        requests = {r.request_id for r in self.requests}
+        template_of = {r.request_id: r.template_id for r in self.requests}
         seen: set[str] = set()
         for rec in self.recommendations:
             if rec.template_id not in known:
@@ -273,10 +273,20 @@ class AnalysisResult(_Model):
             if rec.template_id in seen:
                 raise ValueError(f"duplicate recommendation for template {rec.template_id!r}")
             seen.add(rec.template_id)
-            if rec.example_request_id is not None and rec.example_request_id not in requests:
-                raise ValueError(f"example_request_id {rec.example_request_id!r} isn't a request")
+            if rec.example_request_id is not None and (
+                template_of.get(rec.example_request_id) != rec.template_id
+            ):
+                raise ValueError(
+                    f"example_request_id {rec.example_request_id!r} isn't a request in "
+                    f"template {rec.template_id!r}"
+                )
         if self.overall_after is not None and self.overall_after.provenance != "simulated":
             raise ValueError("overall_after must be labeled 'simulated'")
+        applied = any(s.applied for rec in self.recommendations for s in rec.steps)
+        if applied != (self.overall_after is not None):
+            raise ValueError(
+                "overall_after is present exactly when a recommendation applies a step"
+            )
         if self.cost_estimate is not None and (
             (self.cost_estimate.input_cost_after_usd is None) != (self.overall_after is None)
         ):

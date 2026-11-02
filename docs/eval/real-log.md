@@ -35,7 +35,29 @@ uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.jso
 
 The run took 79 s with a peak resident memory of 8.1 GB, on an Apple Silicon laptop with 36 GB of RAM.
 
-Miss causes need the classifier (CAC-23) and aren't in this run; this section will gain them once that lands.
+## Diagnosis with the full pipeline (2026-11-01)
+
+The same 100 trajectories, re-run on `main` at `3f4a83f` after the classifier (CAC-23), restructurer (CAC-26), re-simulation (CAC-27) and cost projection (CAC-29) landed.
+
+- **Sample and config:** seed 146 and dataset commit `08e109b4a59eaeebf80e4675cd125d42e7ac99a4` as above; `Qwen/Qwen2.5-0.5B-Instruct`, block size 16, no capacity limit, `--price openai/gpt-5-mini`.
+- **Command:** `uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.json --plan data/swe-smith/plan.txt --price openai/gpt-5-mini`
+- **Run:** 95 s, 9.8 GB peak memory, same laptop. 3.7% of message segments are unmapped (17% before the renderer fix in CAC-47).
+- **Reuse (simulated):** 95.5% of prompt tokens cached overall; the per-template rows are unchanged from the table above.
+- **Cost (estimated from published pricing):** $2.3650 of input at openai/gpt-5-mini prices (published 2026-10-28). No "after" figure, because no step was applied.
+
+| Miss cause | Misses | Tokens lost (classifier's count) | Share of tokens lost |
+| --- | --- | --- | --- |
+| `unknown` | 2,526 | 467,488 | 78.8% |
+| `template_variant` | 286 | 71,936 | 12.1% |
+| `retrieval_placement` | 134 | 51,184 | 8.6% |
+| `cold_start` | 6 | 2,736 | 0.5% |
+| **Total** | **2,952** | **593,344** | |
+
+**Reading it.** Every `template_variant` and `retrieval_placement` miss points at an assistant message (420 of 420), so these labels describe an append-only conversation growing by one assistant turn per call, not a fix a developer could make. The restructurer refuses to move content that follows an assistant turn, so the plan has 150 steps and none is applied: 106 consolidation notes and 44 refused moves. The result is correct but noisy.
+
+**What this does and doesn't show.** It shows the pipeline runs end to end on a log we didn't generate, and that grouping, simulation and cost estimation hold up. It does not show classifier accuracy, because no hand-labeled misses exist for this log. The synthetic 1.000 score does not carry over.
+
+Follow-ups, none done: collapse refused steps into one line per template, label append-only growth instead of `unknown`, and hand-label a held-out set.
 
 ## Findings
 

@@ -23,6 +23,7 @@ Install once with `uv sync`. The first run downloads the Qwen tokenizer from Hug
 ### Synthetic log (seed 7, 400 requests, 8 templates)
 
 ```sh
+mkdir -p data/demo
 uv run cachelens synth -o data/demo/trace.jsonl -n 400 -t 8 --seed 7
 uv run cachelens analyze data/demo/trace.jsonl -o data/demo/result.json --plan data/demo/plan.txt --price openai/gpt-5-mini
 ```
@@ -61,8 +62,8 @@ The run took 95 s and 9.8 GB of memory on an Apple Silicon laptop. Overall simul
 
 Reuse is already high, so there is little to gain, and the diagnosis is weak:
 
-- **2,952 of 3,046 requests** have a miss, but 86% of them (2,526) get the label `unknown`, which is 79% of the tokens the classifier reports lost.
-- The rest are labeled `template_variant` (286) and `retrieval_placement` (134). **All 420 of them point at an assistant message** (checked in `result.json`: 134 of 134 and 286 of 286). In an append-only agent conversation the newest assistant turn is new text every call, so these labels describe normal growth, not a fault a developer can fix. That is a count from the data; there is still no hand-labeled ground truth.
+- **2,952 of 3,046 requests** have a miss, but 86% of them (2,526) get the label `unknown`, which is 79% of the tokens the classifier reports lost. The other 426 are 286 `template_variant`, 134 `retrieval_placement` and 6 `cold_start`.
+- The two named causes are `template_variant` (286) and `retrieval_placement` (134). **All 420 of them point at an assistant message** (checked in `result.json`: 134 of 134 and 286 of 286). In an append-only agent conversation the newest assistant turn is new text every call, so these labels describe normal growth, not a fault a developer can fix. That is a count from the data; there is still no hand-labeled ground truth.
 - **The plan has 150 steps and none is applied**: 106 advise consolidating template variants, and 44 propose moving content that sits after an assistant turn, which the restructurer refuses to move because it would rewrite conversation history. The refusal is correct; the 150-line plan is noise.
 - No labeled ground truth exists for this log, so no precision or recall can be quoted for it. The classifier's 1.000 score is on synthetic data only.
 

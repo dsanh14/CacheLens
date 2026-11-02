@@ -59,7 +59,9 @@ The same 100 trajectories, re-run on `main` at `3f4a83f` after the classifier (C
 
 Follow-ups, none done: collapse refused steps into one line per template, label append-only growth instead of `unknown`, and hand-label a held-out set.
 
-## Findings
+## Findings (2026-10-25, before the classifier and the renderer fix)
+
+These were written on the first run. The renderer bug in finding 2 was fixed by CAC-47 (3.7% of segments are unmapped now), and the diagnosis section above supersedes finding 3's miss accounting.
 
 1. **Template grouping holds up on real data.** The heuristic inferred 6 groups, and each one is exactly one (model, system prompt) pair. The sample mixes two SWE-agent configurations: a 77-character system prompt with native tool calling, and a 3,913-character prompt that spells the tool specs out in text. On synthetic data, "groups match the templates" is circular, a known limit recorded with the classifier evaluation (CAC-24); this is the first check against templates we didn't design.
 2. **17% of message segments couldn't be located, because of a renderer bug.** The Qwen template writes assistant content only `{%- if message.content %}`, but the renderer's skeleton swaps in a non-empty placeholder, so an assistant turn with **empty content** (a pure tool call) shifts the alignment by one newline. Every later message in that conversation is then marked unmapped, by design. 21 of the 100 trajectories have at least one such turn (GPT-4o: 74 of 174 assistant turns). This doesn't change cached-token counts, which come from token ids. It does affect segment evidence and where each request's final message starts. A fix to `render.py` (don't substitute a placeholder for empty content) is a follow-up.

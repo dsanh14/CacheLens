@@ -144,6 +144,6 @@ Marc's reflection entries are under his name in `REFLECTION.md`; this section is
 - Verify is untested on real vLLM output: `compare` and `measure_agreement` have only run against fixtures. CAC-31 (Marc) is the blocker.
 - Contract 2 is still "proposed, pending Diego's review".
 - Costs are estimated from OpenAI's published prices and the simulated vLLM reuse, not a provider bill. One price applies to every request regardless of model.
-- The simulator caches prompt blocks only. vLLM also caches generated tokens, so the previous assistant turn of every follow-up call looks uncached. The 95.5% reuse is therefore a lower bound for multi-turn logs, and a simulated-below-measured gap is expected once `compare` runs against real vLLM. Modeling generated-token caching is an open follow-up.
+- The simulator caches prompt blocks only. vLLM also caches generated tokens, so the previous assistant turn of a follow-up call looks uncached. With no capacity limit in the simulation, 95.5% reuse therefore understates what vLLM could reuse for multi-turn logs, and a simulated-below-measured gap is possible once `compare` runs against real vLLM. A capacity-limited replay can evict prompt blocks, so measured reuse need not come out higher. Modeling generated-token caching is an open follow-up.
 - Only one real log, and no hand-labeled misses.
 - No HTML report yet (CAC-21, CAC-25, CAC-30 are Marc's).

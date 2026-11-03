@@ -103,7 +103,7 @@ def _excerpt(text: str) -> str:
 
 _HISTORY_NOTE: dict[str, str] = {
     "consolidate_template_variants": (
-        "come in several versions each, but each follows an assistant turn. In a conversation "
+        "come in several versions each, but each is an assistant turn. In a conversation "
         "that grows by one turn per call the versions are most likely that growth, so there "
         "is nothing to consolidate."
     ),
@@ -181,7 +181,18 @@ class _TemplatePlanner:
         self.spans = {i: self._span(i) for i in {*self.moves, *self.variant_messages}}
         first = min((_first_assistant(r) for r in records), default=0)
         self.history = {i for i in self.moves if i >= first}  # at or after an assistant turn
-        self.history_variants = {i for i in self.variant_messages if i >= first}
+        self.history_variants = {i for i in self.variant_messages if self._is_generated(i)}
+
+    def _is_generated(self, index: int) -> bool:
+        """Whether message ``index`` is an assistant message in every record that has it.
+
+        Versions of text the model wrote are what a conversation growing by one turn per
+        call produces. Versions of anything else, such as a user instruction after a fixed
+        few-shot assistant turn, or a message that is the first turn in some requests, are
+        real template variants and keep their consolidation advice.
+        """
+        roles = {r.messages[index].get("role") for r in self.records if index < len(r.messages)}
+        return roles == {"assistant"}
 
     def _span(self, index: int) -> GroupSpan | None:
         present = [t for r in self.records if (t := _text(r, index)) is not None]

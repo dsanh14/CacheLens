@@ -7,7 +7,7 @@ from conftest import TINY_TOKENIZER
 from cachelens.analyze import AnalysisConfig, analyze
 from cachelens.records import RequestRecord
 from cachelens.restructure import _collapse_history, format_plan, restructure
-from cachelens.result import AnalysisResult, PlanStep
+from cachelens.result import AnalysisResult, Evidence, Miss, MissCause, PlanStep
 from cachelens.synth import SynthConfig, generate
 
 B = 16
@@ -347,3 +347,53 @@ def test_collapse_leaves_a_lone_history_step_and_applied_steps_alone():
     applied = PlanStep(rule="move_dynamic_field_late", cause="dynamic_field", applied=True,
                        message_index=4, detail="Moved.")  # fmt: skip
     assert _collapse_history([lone, applied], history={2, 4}) == [lone, applied]
+
+
+# --- Only real history growth is collapsed -----------------------------------------
+
+
+def _variant_miss(label="template_variant", index=3):
+    return Miss(
+        provenance="simulated", request_id="r0", template_id="t", cached_tokens=0,
+        reusable_prefix_tokens=16, tokens_lost=16, divergence=None,
+        cause=MissCause(label=label, evidence=Evidence(
+            rule="test", detail="", facts={"message_index": index})),
+    )  # fmt: skip
+
+
+def _steps_for(records, misses):
+    return restructure(records, ["t"] * len(records), misses).steps["t"]
+
+
+def _few_shot(i, *, turns=3, instruction_at=(3, 5)):
+    """A fixed example assistant turn at index 2, then versioned user instructions."""
+    messages = [{"role": "system", "content": STATIC}, {"role": "user", "content": "Task."}]
+    for k in range(turns - 1):
+        messages += [{"role": "assistant", "content": "Fixed example answer."},
+                     {"role": "user", "content": f"Instruction {(i + k) % 3}."}]  # fmt: skip
+    return RequestRecord(request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+                         messages=messages, tools=None, template_id="t")  # fmt: skip
+
+
+def test_versioned_instructions_after_a_fixed_assistant_turn_keep_their_advice():
+    records = [_few_shot(i) for i in range(6)]
+    steps = _steps_for(records, [_variant_miss(index=3), _variant_miss(index=5)])
+    assert [(s.rule, s.message_index) for s in steps] == [
+        ("consolidate_template_variants", 3),
+        ("consolidate_template_variants", 5),
+    ]
+    assert all("Consolidate on one" in s.detail for s in steps)
+
+
+def test_variants_that_are_not_assistant_messages_in_every_record_are_not_history():
+    # Nine requests with no assistant turn at all, and one follow-up that has one.
+    def make(i, roles):
+        messages = [{"role": r, "content": f"{r} {i} {k}"} for k, r in enumerate(roles)]
+        return RequestRecord(request_id=f"r{i}", timestamp=None, provider="vllm", model="m",
+                             messages=messages, tools=None, template_id="t")  # fmt: skip
+
+    records = [make(i, ["system", "user", "user", "user", "user"]) for i in range(9)]
+    records.append(make(9, ["system", "user", "assistant", "user", "user"]))
+    steps = _steps_for(records, [_variant_miss(index=3), _variant_miss(index=4)])
+    assert [s.message_index for s in steps] == [3, 4]
+    assert all("Consolidate on one" in s.detail for s in steps)

@@ -1,6 +1,6 @@
 # Known limits
 
-**Status:** recorded by Diego, 2026-10-24. Keep these visible in the report and the final write-up until real-log results replace them (one partial update below).
+**Status:** recorded by Diego, 2026-10-24. Keep these visible in the report and the final write-up until real-log results replace them (one partial update and one new limit from the real log below).
 
 ## The 1.000 classifier score is a benchmark limitation, not a result
 
@@ -20,3 +20,7 @@ Inferred template groups match the synthetic templates exactly (`test_inferred_g
 ## The classifier over-reads append-only agent conversations
 
 **Added 2026-11-01.** On the SWE-smith log, every `template_variant` (286) and `retrieval_placement` (134) miss points at an assistant message, and 86% of misses are `unknown`. In an append-only conversation the newest assistant turn is new text on every call, so these labels describe normal growth rather than a fault. The restructurer's refusal to move content after an assistant turn keeps this from changing any prompt, but the plan lists 150 steps with none applied. See [`docs/eval/real-log.md`](../eval/real-log.md). What would fix it: label append-only growth explicitly, collapse refused steps, and hand-label real misses.
+
+## The simulator doesn't cache generated tokens
+
+**Added 2026-11-03.** The simulator caches prompt blocks only. vLLM also caches blocks of generated tokens, which a follow-up turn reuses when the chat template re-renders the assistant turn the same way. On the SWE-smith log every follow-up call misses its previous assistant turn (3,046 − 2,952 = 94 = 100 first calls − 6 cold starts, about 201 tokens per miss), so the simulated 95.5% reuse is a lower bound for multi-turn logs. Expect simulated to sit below measured once `compare` runs against real vLLM. Modeling generated-token caching stays an open follow-up.

@@ -33,7 +33,7 @@ uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.jso
 | `auto-5064e11006` | gpt-4o | long | 38 | 1,014,789 | 100.0% | 94.7% |
 | **All** | | | **3,046** | **67,232,913** | **99.9%** | **95.5%** |
 
-The run took 79 s with a peak resident memory of 8.1 GB, on an Apple Silicon laptop with 36 GB of RAM.
+The run took 79 s with a peak resident memory of 8.1 GB (wall-clock and memory of the CLI itself, not simulated), on an Apple Silicon laptop with 36 GB of RAM.
 
 ## Diagnosis with the full pipeline (2026-11-01)
 
@@ -41,7 +41,7 @@ The same 100 trajectories, re-run on `main` at `3f4a83f` after the classifier (C
 
 - **Sample and config:** seed 146 and dataset commit `08e109b4a59eaeebf80e4675cd125d42e7ac99a4` as above; `Qwen/Qwen2.5-0.5B-Instruct`, block size 16, no capacity limit, `--price openai/gpt-5-mini`.
 - **Command:** `uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.json --plan data/swe-smith/plan.txt --price openai/gpt-5-mini`
-- **Run:** 95 s, 9.8 GB peak memory, same laptop. 3.7% of message segments are unmapped (17% before the renderer fix in CAC-47).
+- **Run:** 95 s, 9.8 GB peak memory (the CLI's own wall-clock and memory), same laptop. 3.7% of message segments are unmapped (17% before the renderer fix in CAC-47).
 - **Reuse (simulated):** 95.5% of prompt tokens cached overall; the per-template rows are unchanged from the table above.
 - **Cost (estimated from published pricing):** $2.3650 of input at openai/gpt-5-mini prices (published 2026-10-28). No "after" figure, because no step was applied.
 
@@ -61,7 +61,7 @@ Follow-ups, none done: collapse refused steps into one line per template, label 
 
 ## Findings (2026-10-25, before the classifier and the renderer fix)
 
-These were written on the first run. The renderer bug in finding 2 was fixed by CAC-47 (3.7% of segments are unmapped now), and the diagnosis section above supersedes finding 3's miss accounting.
+These were written on the first run. The renderer bug in finding 2 was fixed by CAC-47 (3.7% of segments are unmapped now), and the diagnosis section above supersedes the 920,496-token figure and the renderer bullet in finding 3. Finding 3's first point still holds: the simulator caches prompt blocks only, so each call's previous assistant turn is never cached. That fits the diagnosis numbers (3,046 − 2,952 = 94 = 100 first calls − 6 cold starts, so every follow-up call misses, at about 201 tokens per miss, roughly one assistant turn), and it makes the 95.5% reuse a lower bound for multi-turn logs.
 
 1. **Template grouping holds up on real data.** The heuristic inferred 6 groups, and each one is exactly one (model, system prompt) pair. The sample mixes two SWE-agent configurations: a 77-character system prompt with native tool calling, and a 3,913-character prompt that spells the tool specs out in text. On synthetic data, "groups match the templates" is circular, a known limit recorded with the classifier evaluation (CAC-24); this is the first check against templates we didn't design.
 2. **17% of message segments couldn't be located, because of a renderer bug.** The Qwen template writes assistant content only `{%- if message.content %}`, but the renderer's skeleton swaps in a non-empty placeholder, so an assistant turn with **empty content** (a pure tool call) shifts the alignment by one newline. Every later message in that conversation is then marked unmapped, by design. 21 of the 100 trajectories have at least one such turn (GPT-4o: 74 of 174 assistant turns). This doesn't change cached-token counts, which come from token ids. It does affect segment evidence and where each request's final message starts. A fix to `render.py` (don't substitute a placeholder for empty content) is a follow-up.

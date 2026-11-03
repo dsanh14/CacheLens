@@ -56,13 +56,13 @@ uv run python -m scripts.swe_smith.convert data/swe-smith/rows.jsonl data/swe-sm
 uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.json --plan data/swe-smith/plan.txt --price openai/gpt-5-mini
 ```
 
-The run took 95 s and 9.8 GB of memory on an Apple Silicon laptop. Overall simulated reuse is **95.5%** of prompt tokens (hit rate 100%), estimated input cost **$2.3650** at gpt-5-mini prices. Per-template results are in [`docs/eval/real-log.md`](eval/real-log.md), along with the diagnosis below.
+The run took 95 s and 9.8 GB of peak memory on an Apple Silicon laptop (the CLI's own wall-clock time and memory, not a simulated or replay figure). Overall simulated reuse is **95.5%** of prompt tokens (hit rate 99.9%: 3,043 of 3,046 requests hit), estimated input cost **$2.3650** at gpt-5-mini prices. Per-template results are in [`docs/eval/real-log.md`](eval/real-log.md), along with the diagnosis below.
 
 ## 3. What the real log shows, including what doesn't work yet
 
 Reuse is already high, so there is little to gain, and the diagnosis is weak:
 
-- **2,952 of 3,046 requests** have a miss, but 86% of them (2,526) get the label `unknown`, which is 79% of the tokens the classifier reports lost. The other 426 are 286 `template_variant`, 134 `retrieval_placement` and 6 `cold_start`.
+- **2,952 of 3,046 requests** have a miss (all counts in this section are the classifier's simulated labels), but 86% of them (2,526) get the label `unknown`, which is 79% of the tokens the classifier reports lost. The other 426 are 286 `template_variant`, 134 `retrieval_placement` and 6 `cold_start`.
 - The two named causes are `template_variant` (286) and `retrieval_placement` (134). **All 420 of them point at an assistant message** (checked in `result.json`: 134 of 134 and 286 of 286). In an append-only agent conversation the newest assistant turn is new text every call, so these labels describe normal growth, not a fault a developer can fix. That is a count from the data; there is still no hand-labeled ground truth.
 - **The plan has 150 steps and none is applied**: 106 advise consolidating template variants, and 44 propose moving content that sits after an assistant turn, which the restructurer refuses to move because it would rewrite conversation history. The refusal is correct; the 150-line plan is noise.
 - No labeled ground truth exists for this log, so no precision or recall can be quoted for it. The classifier's 1.000 score is on synthetic data only.
@@ -144,5 +144,6 @@ Marc's reflection entries are under his name in `REFLECTION.md`; this section is
 - Verify is untested on real vLLM output: `compare` and `measure_agreement` have only run against fixtures. CAC-31 (Marc) is the blocker.
 - Contract 2 is still "proposed, pending Diego's review".
 - Costs are estimated from OpenAI's published prices and the simulated vLLM reuse, not a provider bill. One price applies to every request regardless of model.
+- The simulator caches prompt blocks only. vLLM also caches generated tokens, so the previous assistant turn of every follow-up call looks uncached. The 95.5% reuse is therefore a lower bound for multi-turn logs, and a simulated-below-measured gap is expected once `compare` runs against real vLLM. Modeling generated-token caching is an open follow-up.
 - Only one real log, and no hand-labeled misses.
 - No HTML report yet (CAC-21, CAC-25, CAC-30 are Marc's).

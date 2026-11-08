@@ -101,6 +101,56 @@ def _excerpt(text: str) -> str:
     return line if len(line) <= EXAMPLE_CHARS else line[: EXAMPLE_CHARS - 1] + "…"
 
 
+_HISTORY_NOTE: dict[str, str] = {
+    "consolidate_template_variants": (
+        "come in several versions each, but each is an assistant turn. In a conversation "
+        "that grows by one turn per call the versions are most likely that growth, so there "
+        "is nothing to consolidate."
+    ),
+    "move_dynamic_field_late": (
+        "vary per request but follow an assistant turn; moving them would rewrite the "
+        "conversation history."
+    ),
+    "move_retrieved_content_late": (
+        "look like retrieved content but follow an assistant turn; moving them would rewrite "
+        "the conversation history."
+    ),
+}
+
+
+def _collapse_history(steps: list[PlanStep], history: set[int]) -> list[PlanStep]:
+    """One note per rule for unapplied steps on messages that follow an assistant turn.
+
+    A conversation that grows by one turn per call differs at a new assistant message
+    every time, so a long log would otherwise produce one near-identical step per
+    turn. A lone step, an applied step, and a step before any assistant turn are kept
+    exactly as they were.
+    """
+    groups: dict[str, list[PlanStep]] = defaultdict(list)
+    for step in steps:
+        if not step.applied and step.message_index in history:
+            groups[step.rule].append(step)
+    merged = {}
+    for rule, group in groups.items():
+        if len(group) > 1:
+            indices = sorted(s.message_index for s in group if s.message_index is not None)
+            merged[rule] = group[0].model_copy(update={
+                "message_index": indices[0],
+                "detail": f"Messages {', '.join(map(str, indices))} ({len(indices)} in all) "
+                f"{_HISTORY_NOTE[rule]} Left as they are.",
+            })  # fmt: skip
+    out, placed = [], set()
+    for step in steps:
+        rule = step.rule
+        if rule in merged and not step.applied and step.message_index in history:
+            if rule not in placed:
+                out.append(merged[rule])
+                placed.add(rule)
+        else:
+            out.append(step)
+    return out
+
+
 def _first_assistant(record: RequestRecord) -> int:
     """Index of the first assistant turn, or the message count if there is none."""
     for i, message in enumerate(record.messages):
@@ -131,6 +181,18 @@ class _TemplatePlanner:
         self.spans = {i: self._span(i) for i in {*self.moves, *self.variant_messages}}
         first = min((_first_assistant(r) for r in records), default=0)
         self.history = {i for i in self.moves if i >= first}  # at or after an assistant turn
+        self.history_variants = {i for i in self.variant_messages if self._is_generated(i)}
+
+    def _is_generated(self, index: int) -> bool:
+        """Whether message ``index`` is an assistant message in every record that has it.
+
+        Versions of text the model wrote are what a conversation growing by one turn per
+        call produces. Versions of anything else, such as a user instruction after a fixed
+        few-shot assistant turn, or a message that is the first turn in some requests, are
+        real template variants and keep their consolidation advice.
+        """
+        roles = {r.messages[index].get("role") for r in self.records if index < len(r.messages)}
+        return roles == {"assistant"}
 
     def _span(self, index: int) -> GroupSpan | None:
         present = [t for r in self.records if (t := _text(r, index)) is not None]
@@ -187,7 +249,7 @@ class _TemplatePlanner:
                 f"{len(self.records)} requests). Not applied: changing the text could change "
                 "the model's answers.",
             ))  # fmt: skip
-        return steps
+        return _collapse_history(steps, self.history | self.history_variants)
 
     def _move_step(self, index: int, rule: RestructureRule, moved: int) -> PlanStep:
         example = ""

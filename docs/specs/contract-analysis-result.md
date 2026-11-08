@@ -19,7 +19,7 @@
 
 `CacheStats` = request count, prompt tokens, cached tokens, hit count (cached > 0), hit rate, cached-token share.
 
-`PlanStep` = `rule`, the miss `cause` it addresses, `applied`, the `message_index` it changes (`null` for tool steps), and a human-readable `detail`. Rules:
+`PlanStep` = `rule`, the miss `cause` it addresses, `applied`, the `message_index` it changes (`null` for tool steps), and a human-readable `detail`. For a note that stands for several messages of conversation history, `message_index` is the lowest message it covers; the rest are named in `detail`. Rules:
 
 | `rule` | Addresses | Applied in re-simulation? |
 | --- | --- | --- |

@@ -255,11 +255,49 @@ def test_dynamic_first_line_leaves_no_leading_blank(renderer):
     assert out.proposed == "Header.\n{{ policy }}\n\nNow: {{ now }}\n"
 
 
-def test_line_already_at_the_end_falls_back(renderer):
-    source = "Header.\n{{ policy }}\n\nNow: {{ now }}\n"
+@pytest.mark.parametrize("separator", ["\n\n", "\n"])
+def test_line_already_at_the_end_falls_back(separator, renderer):
+    """Spacing alone must not count as a move (Devin on #35)."""
+    source = f"Header.\n{{{{ policy }}}}{separator}Now: {{{{ now }}}}\n"
     records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
     reason = fallback(run(source, records, renderer))
     assert "already at the end" in reason
+
+
+def test_moved_line_that_opens_a_multiline_comment_falls_back(renderer):
+    """Greptile and Devin on #35: the proposal must never crash the analysis."""
+    source = "Header.\nNow: {{ now }} {# note\ncontinued #}\n\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    reason = fallback(run(source, records, renderer))
+    assert "does not parse" in reason and "comment" in reason
+
+
+def test_diff_without_a_final_newline_keeps_one_line_per_line(renderer):
+    """Greptile on #35: no `-{{ policy }}+{{ policy }}` run-ons; the marker is present."""
+    source = "Header.\nNow: {{ now }}\n\n{{ policy }}"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    out = run(source, records, renderer, name="a.j2", proposed_name="b.j2")
+    assert out.proposed == "Header.\n\n{{ policy }}\n\nNow: {{ now }}"
+    assert out.diff.split("\n") == [
+        "--- a.j2",
+        "+++ b.j2",
+        "@@ -1,4 +1,5 @@",
+        " Header.",
+        "-Now: {{ now }}",
+        " ",
+        " {{ policy }}",
+        "\\ No newline at end of file",
+        "+",
+        "+Now: {{ now }}",
+        "\\ No newline at end of file",
+        "",
+    ]
+
+
+def test_diff_with_a_final_newline_has_no_marker(support, renderer):
+    out = run(support, support_records(), renderer)
+    assert "No newline" not in out.diff
+    assert out.diff.endswith("+Now: {{ now }}\n")
 
 
 def test_models_whose_varying_text_maps_to_different_variables_fall_back(renderer):

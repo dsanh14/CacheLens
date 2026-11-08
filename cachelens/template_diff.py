@@ -169,7 +169,11 @@ def _render(source: str, values: dict[str, str], *, keep_trailing_newline: bool)
 
 
 def _nonblank(text: str) -> Counter[str]:
-    return Counter(line for line in text.split("\n") if line.strip())
+    return Counter(_nonblank_lines(text))
+
+
+def _nonblank_lines(text: str) -> list[str]:
+    return [line for line in text.split("\n") if line.strip()]
 
 
 def _lines_to_move(source_lines: list[str], lineno: int) -> tuple[int, int]:
@@ -273,7 +277,13 @@ def _check_structure(mapper: _Mapper, proposed: str) -> None:
     sentinels = {name: f"«{name}»" for name in real}
     for values in (sentinels, real):
         before = _render(mapper.source, values, keep_trailing_newline=keep)
-        after = _render(proposed, values, keep_trailing_newline=keep)
+        try:
+            after = _render(proposed, values, keep_trailing_newline=keep)
+        except TemplateSyntaxError as exc:  # e.g. a moved line opened a multi-line comment
+            raise _Fallback(
+                f"the reordered template does not parse ({exc.message}, line {exc.lineno}); "
+                "the moved lines split a tag or comment"
+            ) from None
         if _nonblank(before) != _nonblank(after):
             raise _Fallback(
                 "the reordered template would not render the same lines (whitespace control "
@@ -316,7 +326,7 @@ def diff_template(
                 variable = _map_step(mapper)
                 lines = _lines_to_move(source.split("\n"), mapper.lineno(variable))
                 proposed = _reorder(source, sorted(blocks | {lines}))
-                if proposed == source:
+                if _nonblank_lines(proposed) == _nonblank_lines(source):
                     raise _Fallback(f"{{{{ {variable} }}}} is already at the end of the template")
                 _check_structure(mapper, proposed)
             except _Fallback as exc:
@@ -330,15 +340,28 @@ def diff_template(
     if not blocks:
         return TemplateDiff(source, None, "", tuple(outcomes))
     proposed = _reorder(source, sorted(blocks))
-    diff = "".join(
-        difflib.unified_diff(
-            source.splitlines(keepends=True),
-            proposed.splitlines(keepends=True),
-            fromfile=name,
-            tofile=proposed_name,
-        )
+    return TemplateDiff(
+        source, proposed, _diff(source, proposed, name, proposed_name), tuple(outcomes)
     )
-    return TemplateDiff(source, proposed, diff, tuple(outcomes))
+
+
+_NO_NEWLINE = "\\ No newline at end of file"
+
+
+def _diff(source: str, proposed: str, name: str, proposed_name: str) -> str:
+    """A unified diff with one line per line, plus the usual marker when the file has no
+    final newline (``_reorder`` keeps that property, so both sides share it)."""
+    old, new = source.split("\n"), proposed.split("\n")
+    trailing = source.endswith("\n")
+    if trailing:  # drop the empty element after the final newline
+        old, new = old[:-1], new[:-1]
+    lines = list(difflib.unified_diff(old, new, fromfile=name, tofile=proposed_name, lineterm=""))
+    if not trailing:
+        old_at = max(i for i, ln in enumerate(lines) if ln[:1] in "- " and ln[1:] == old[-1])
+        new_at = max(i for i, ln in enumerate(lines) if ln[:1] in "+ " and ln[1:] == new[-1])
+        for i in sorted({old_at, new_at}, reverse=True):
+            lines.insert(i + 1, _NO_NEWLINE)
+    return "\n".join(lines) + "\n"
 
 
 def _map_step(mapper: _Mapper) -> str:

@@ -349,19 +349,24 @@ _NO_NEWLINE = "\\ No newline at end of file"
 
 
 def _diff(source: str, proposed: str, name: str, proposed_name: str) -> str:
-    """A unified diff with one line per line, plus the usual marker when the file has no
-    final newline (``_reorder`` keeps that property, so both sides share it)."""
-    old, new = source.split("\n"), proposed.split("\n")
-    trailing = source.endswith("\n")
-    if trailing:  # drop the empty element after the final newline
-        old, new = old[:-1], new[:-1]
-    lines = list(difflib.unified_diff(old, new, fromfile=name, tofile=proposed_name, lineterm=""))
-    if not trailing:
-        old_at = max(i for i, ln in enumerate(lines) if ln[:1] in "- " and ln[1:] == old[-1])
-        new_at = max(i for i, ln in enumerate(lines) if ln[:1] in "+ " and ln[1:] == new[-1])
-        for i in sorted({old_at, new_at}, reverse=True):
-            lines.insert(i + 1, _NO_NEWLINE)
-    return "\n".join(lines) + "\n"
+    """A unified diff that applies with ``patch`` and reproduces ``proposed`` byte for byte.
+
+    Lines are compared with their line endings, so a line that moves to the end of a
+    file without a final newline is a deletion and an addition, not context; the
+    standard marker follows each line that has no newline.
+    """
+    out = []
+    for line in difflib.unified_diff(
+        source.splitlines(keepends=True), proposed.splitlines(keepends=True),
+        fromfile=name, tofile=proposed_name, lineterm="",
+    ):  # fmt: skip
+        if line.startswith(("--- ", "+++ ", "@@ ")):
+            out.append(line)
+        elif line.endswith("\n"):
+            out.append(line[:-1])
+        else:
+            out.extend((line, _NO_NEWLINE))
+    return "\n".join(out) + "\n"
 
 
 def _map_step(mapper: _Mapper) -> str:

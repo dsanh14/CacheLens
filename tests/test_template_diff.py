@@ -1,5 +1,7 @@
 """CAC-28: map the plan's moves onto a Jinja template and propose a reordered copy."""
 
+import shutil
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -272,26 +274,36 @@ def test_moved_line_that_opens_a_multiline_comment_falls_back(renderer):
     assert "does not parse" in reason and "comment" in reason
 
 
-def test_diff_without_a_final_newline_keeps_one_line_per_line(renderer):
-    """Greptile on #35: no `-{{ policy }}+{{ policy }}` run-ons; the marker is present."""
-    source = "Header.\nNow: {{ now }}\n\n{{ policy }}"
+def apply_patch(tmp_path, name, source, diff):
+    """Apply ``diff`` with GNU patch and return the resulting bytes."""
+    if shutil.which("patch") is None:
+        pytest.skip("GNU patch is not installed")
+    (tmp_path / name).write_text(source)
+    (tmp_path / "p.diff").write_text(diff)
+    subprocess.run(["patch", "-p0", "-i", "p.diff"], cwd=tmp_path, check=True,
+                   capture_output=True)  # fmt: skip
+    return (tmp_path / name).read_text()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Header.\nNow: {{ now }}\n\n{{ policy }}",
+        "Now: {{ now }}\n{{ policy }}",  # Devin's example: the moved line becomes the EOF line
+        "Header.\nNow: {{ now }}\n\n{{ policy }}\n",
+    ],
+)
+def test_diff_applies_as_a_patch_and_reproduces_the_proposal(source, renderer, tmp_path):
+    """Greptile and Devin on #35: one line per line, EOF markers, and patch-exact output."""
     records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
-    out = run(source, records, renderer, name="a.j2", proposed_name="b.j2")
-    assert out.proposed == "Header.\n\n{{ policy }}\n\nNow: {{ now }}"
-    assert out.diff.split("\n") == [
-        "--- a.j2",
-        "+++ b.j2",
-        "@@ -1,4 +1,5 @@",
-        " Header.",
-        "-Now: {{ now }}",
-        " ",
-        " {{ policy }}",
-        "\\ No newline at end of file",
-        "+",
-        "+Now: {{ now }}",
-        "\\ No newline at end of file",
-        "",
-    ]
+    out = run(source, records, renderer, name="a.j2", proposed_name="a.j2")
+    assert out.proposed is not None and out.proposed.endswith("Now: {{ now }}" + (
+        "\n" if source.endswith("\n") else ""))  # fmt: skip
+    lines = out.diff.split("\n")
+    assert lines[:2] == ["--- a.j2", "+++ a.j2"] and lines[-1] == ""
+    assert all(ln[:1] in {"@", " ", "-", "+", "\\"} for ln in lines[2:-1])
+    assert out.diff.count("No newline at end of file") == (0 if source.endswith("\n") else 2)
+    assert apply_patch(tmp_path, "a.j2", source, out.diff) == out.proposed
 
 
 def test_diff_with_a_final_newline_has_no_marker(support, renderer):

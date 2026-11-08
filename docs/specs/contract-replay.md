@@ -1,8 +1,11 @@
 # Contract 2: replay v0.1.0 (CAC-11)
 
-**Status: proposed, pending Diego's review.** Marc delegated preparation and
-design review to Codex on Oct 27, 2026. Neither this document nor passing tests
-records Diego's sign-off. Contracts 1 and 3 are unchanged.
+**Status:** v0.1.0 proposed by Marc on 2026-10-27 (prepared with Codex, #17)
+and **signed off by Diego on 2026-11-07** after both analysis-core consumers
+(`compare.py`, CAC-33; `agreement.py`, CAC-32) had landed against it (see
+[Analysis-core review](#analysis-core-review-diego-2026-11-07) and
+[Changes](#changes)). Marc's approval of the sign-off PR records his side.
+Contracts 1 and 3 are unchanged.
 
 ```python
 from cachelens.replay import replay
@@ -96,4 +99,32 @@ Contract-3 fields; fixture outputs are never evidence of a performance win.
 
 Addresses Diego's PR17 requests: tokenizer identity/revision, exact SHA-256
 hash format, retained trial timings with median/count validation, and immutable
-request/timing tuples. Still proposed: Diego's renewed sign-off is required.
+request/timing tuples. Signed off by Diego on 2026-11-07 (below).
+
+## Analysis-core review (Diego, 2026-11-07)
+
+What the analysis core reads from a `ReplayResult`, and how each use was checked:
+
+| Field | Consumer | Check |
+| --- | --- | --- |
+| `engine_info.block_size` | `compare.py` | Builds the simulator with `VllmPrefixCache.from_engine_info(info.model_dump())`, as this document prescribes; `tests/test_compare.py` |
+| `engine_info.tokenizer_id`, `engine_info.chat_template_hash` | `compare.py` | Must equal the renderer's identity (hash compared case-insensitively); a mismatch raises instead of comparing |
+| `requests[]` order, `requests[].request_id` | `compare.py`, `agreement.py` | Joined positionally to the Contract-1 records and to the other variant's replay; any reordering raises |
+| `requests[].prompt_tokens`, `requests[].cached_tokens` | `compare.py` | Compared per request with the simulation; a gap over one block is flagged |
+| `requests[].output_text` | `agreement.py` | Exact or normalized comparison between the `original` and `recommended` replays |
+| `provenance` | both | Only `measured` may be labeled "measured on vLLM CPU" or count as a win; `fixture` never can |
+| `variant` | `agreement.py` | Must be `original` then `recommended` |
+
+Not consumed yet: `ttft_s` and `ttft_trials_s` (CAC-39 reports TTFT once a
+real engine exists, CAC-31) and `metrics_delta` (engine-wide counters across
+trials; not comparable per request, as stated above).
+
+Open note, no contract change needed: `engine_info.revision` is not checked
+because the renderer does not record a tokenizer revision. When CAC-31 pins a
+revision, the renderer gains one and `compare.py` checks it (analysis core).
+
+## Changes
+
+| Version | Date | Change | Sign-off |
+| --- | --- | --- | --- |
+| 0.1.0 | 2026-10-27 | Replay boundary, `ReplayResult` shape, fixture fake (CAC-11, #17); revised the same day for tokenizer identity and revision, exact hash format, retained trial timings, immutable tuples. | Marc (author); Diego, 2026-11-07, in `docs(contracts): sign off Contract 2 v0.1.0 for the analysis core` |

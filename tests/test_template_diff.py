@@ -1,0 +1,350 @@
+"""CAC-28: map the plan's moves onto a Jinja template and propose a reordered copy."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from conftest import TINY_TOKENIZER
+from jinja2 import Environment
+from typer.testing import CliRunner
+
+from cachelens.analyze import AnalysisConfig, analyze
+from cachelens.cli import app
+from cachelens.records import RequestRecord, write_jsonl
+from cachelens.template_diff import TemplateDiff, diff_template
+
+TEMPLATES = Path(__file__).parent / "fixtures" / "templates"
+CONFIG = AnalysisConfig(tokenizer_id=TINY_TOKENIZER, block_size=16)
+POLICY = "Follow the support policy carefully and answer politely. " * 6
+DOCS = [f"[Doc {i}] Document {i} explains topic {i} in depth. " * 8 for i in range(6)]
+runner = CliRunner()
+
+
+def render(template: str, **values) -> str:
+    return Environment().from_string(template).render(**values)
+
+
+NOW = "2026-10-24T10:{:02d}:00Z"  # the shape the classifier reads as a dynamic field
+
+
+def rec(i, system, *, user=None, final_role="user", model="m", template="t"):
+    return RequestRecord(
+        request_id=f"r{i}", timestamp=None, provider="vllm", model=model,
+        messages=[{"role": "system", "content": system},
+                  {"role": final_role, "content": user or f"Question number {i}?"}],
+        tools=None, template_id=template,
+    )  # fmt: skip
+
+
+def run(source: str, records, renderer, **kwargs) -> TemplateDiff:
+    result = analyze(records, CONFIG, renderer)
+    by_id = {r.request_id: r for r in records}
+    ordered = [by_id[o.request_id] for o in result.requests]
+    templates = [o.template_id for o in result.requests]
+    return diff_template(source, ordered, templates, result.recommendations, **kwargs)
+
+
+def lines(text: str) -> list[str]:
+    return sorted(ln for ln in text.split("\n") if ln)
+
+
+@pytest.fixture(scope="module")
+def support():
+    return (TEMPLATES / "support.j2").read_text()
+
+
+@pytest.fixture(scope="module")
+def rag():
+    return (TEMPLATES / "rag.j2").read_text()
+
+
+def support_records(n=3):
+    source = (TEMPLATES / "support.j2").read_text()
+    return [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(n)]
+
+
+# --- The fixture templates ------------------------------------------------------
+
+
+def test_dynamic_line_moves_to_the_end_of_the_template(support, renderer):
+    out = run(support, support_records(), renderer, name="support.j2",
+              proposed_name="support.recommended.j2")  # fmt: skip
+    [step] = out.outcomes
+    assert (step.template_id, step.message_index, step.rule) == ("t", 0, "move_dynamic_field_late")
+    assert step.variable == "now"
+    assert step.lines == (2, 2)
+    assert step.reason is None
+    assert out.proposed == "Header.\n\n{{ policy }}\n\nNow: {{ now }}\n"
+    assert out.diff.startswith("--- support.j2\n+++ support.recommended.j2\n")
+    assert "-Now: {{ now }}" in out.diff and "+Now: {{ now }}" in out.diff
+
+
+def test_retrieved_block_moves_with_its_heading(rag, renderer):
+    records = [rec(i, render(rag, documents=f"{DOCS[i]}\n{DOCS[i + 1]}", instructions=POLICY))
+               for i in range(5)]  # fmt: skip
+    out = run(rag, records, renderer)
+    [step] = out.outcomes
+    assert (step.rule, step.variable, step.lines) == (
+        "move_retrieved_content_late",
+        "documents",
+        (3, 4),
+    )
+    assert out.proposed == "Header.\n\n{{ instructions }}\n\nRelevant documents:\n{{ documents }}\n"
+
+
+def test_proposed_template_renders_the_same_lines_in_a_new_order(support, renderer):
+    out = run(support, support_records(), renderer)
+    now, policy = "2026-10-24T10:01:00Z", POLICY
+    before = render(support, now=now, policy=policy)
+    after = render(out.proposed, now=now, policy=policy)
+    assert after != before
+    assert lines(after) == lines(before)
+    assert after.rstrip("\n").endswith(f"Now: {now}")
+
+
+def test_names_are_used_in_the_diff_headers(support, renderer):
+    out = run(support, support_records(), renderer, name="prompts/sys.j2",
+              proposed_name="prompts/sys.new.j2")  # fmt: skip
+    assert out.diff.startswith("--- prompts/sys.j2\n+++ prompts/sys.new.j2\n")
+
+
+def test_source_is_returned_untouched_and_nothing_is_written(support, renderer, tmp_path):
+    before = sorted(p.name for p in TEMPLATES.iterdir())
+    out = run(support, support_records(), renderer)
+    assert out.source == support
+    assert sorted(p.name for p in TEMPLATES.iterdir()) == before
+    assert not list(tmp_path.iterdir())
+
+
+# --- Fallbacks: the plan stands, with a reason ----------------------------------
+
+
+def fallback(out: TemplateDiff) -> str:
+    assert out.proposed is None and out.diff == ""
+    [step] = out.outcomes
+    assert step.variable is None and step.lines is None
+    assert step.reason
+    return step.reason
+
+
+def test_template_that_does_not_produce_the_message_falls_back(renderer):
+    source = "Header.\nToday is a good day.\n\n{{ policy }}\n"
+    reason = fallback(run(source, support_records(), renderer))
+    assert "not found" in reason and "r0" in reason
+
+
+def test_varying_text_across_two_variables_falls_back(renderer):
+    source = "Header.\nNow: {{ now }} ({{ zone }})\n\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), zone=f"UTC+{i}", policy=POLICY))
+               for i in range(3)]  # fmt: skip
+    reason = fallback(run(source, records, renderer))
+    assert "inside one" in reason
+
+
+def test_literal_that_also_occurs_in_a_value_is_ambiguous(renderer):
+    source = "Header.\nTicket: {{ ticket }}\n---\n{{ policy }}\n"
+    records = [rec(i, render(source, ticket=f"{NOW.format(i)}\n---\nnote", policy=POLICY))
+               for i in range(3)]  # fmt: skip
+    reason = fallback(run(source, records, renderer))
+    assert "more than once" in reason
+
+
+def test_control_blocks_are_unsupported(renderer):
+    source = (TEMPLATES / "loop.j2").read_text()
+    records = [rec(i, render(source, lines=[f"Now: {NOW.format(i)}"], policy=POLICY))
+               for i in range(3)]  # fmt: skip
+    reason = fallback(run(source, records, renderer))
+    assert "for" in reason and "line 2" in reason
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("Header.\nNow: {{ now }}\n{{ now }}\n\n{{ policy }}\n", "more than once"),
+        ("Header.\nNow: {{ now }}{{ policy }}\n", "adjacent"),
+        ("Header.\nNow: {{ now | upper }}\n\n{{ policy }}\n", "only {{ variable }}"),
+        ("Header.\nNow: {{ clock.now }}\n\n{{ policy }}\n", "only {{ variable }}"),
+        ("Header.\nNow: {{ now }\n\n{{ policy }}\n", "does not parse"),
+    ],
+)
+def test_templates_outside_the_simple_subset_fall_back(source, expected, renderer):
+    reason = fallback(run(source, support_records(), renderer))
+    assert expected in reason
+
+
+def test_variable_spanning_lines_falls_back(renderer):
+    source = "Header.\nNow: {{\n now }}\n\n{{ policy }}\n"
+    reason = fallback(run(source, support_records(), renderer))
+    assert "several lines" in reason
+
+
+def test_unapplied_step_falls_back(support, renderer):
+    records = [rec(i, render(support, now=NOW.format(i), policy=POLICY), final_role="tool")
+               for i in range(3)]  # fmt: skip
+    reason = fallback(run(support, records, renderer))
+    assert "did not apply" in reason
+
+
+def test_no_steps_means_no_outcomes(support, renderer):
+    records = [rec(i, render(support, now="fixed", policy=POLICY)) for i in range(3)]
+    out = run(support, records, renderer)
+    assert out.outcomes == () and out.proposed is None and out.diff == ""
+
+
+def test_trailing_newline_kept_by_the_app_is_matched(support, renderer):
+    """Jinja drops one trailing newline unless keep_trailing_newline is set; accept both."""
+    env = Environment(keep_trailing_newline=True)
+    records = [rec(i, env.from_string(support).render(now=NOW.format(i), policy=POLICY))
+               for i in range(3)]  # fmt: skip
+    assert all(r.messages[0]["content"].endswith("\n") for r in records)
+    out = run(support, records, renderer)
+    assert out.outcomes[0].variable == "now"
+    assert out.proposed == "Header.\n\n{{ policy }}\n\nNow: {{ now }}\n"
+
+
+def test_trailing_newline_after_a_closing_literal_is_matched(renderer):
+    source = "Header.\nNow: {{ now }}\n\nBe polite.\n"
+    env = Environment(keep_trailing_newline=True)
+    records = [rec(i, env.from_string(source).render(now=NOW.format(i))) for i in range(3)]
+    out = run(source, records, renderer)
+    assert out.outcomes[0].variable == "now"
+    assert out.proposed == "Header.\n\nBe polite.\n\nNow: {{ now }}\n"
+
+
+def test_lone_literal_shorter_than_the_message_falls_back(renderer):
+    reason = fallback(run("Header.\n", support_records(), renderer))
+    assert "continues past" in reason
+
+
+def test_whitespace_control_that_joins_lines_falls_back(renderer):
+    source = "Header.\nNow: {{ now -}}\n\nPolicy:\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    assert "00ZPolicy:" in records[0].messages[0]["content"]
+    reason = fallback(run(source, records, renderer))
+    assert "whitespace control" in reason
+
+
+def test_two_templates_from_one_file_move_two_blocks_in_source_order(renderer):
+    """One app template, two logged templates: one varies the date, one the documents."""
+    source = "Header.\nNow: {{ now }}\n\nRelevant documents:\n{{ documents }}\n\n{{ policy }}\n"
+    docs = f"{DOCS[0]}\n{DOCS[1]}"
+    records = [rec(i, render(source, now=NOW.format(i), documents=docs, policy=POLICY),
+                   template="dates") for i in range(3)]  # fmt: skip
+    records += [rec(i, render(source, now=NOW.format(0), documents=f"{DOCS[i - 3]}\n{DOCS[i - 2]}",
+                              policy=POLICY), template="docs") for i in range(3, 8)]  # fmt: skip
+    out = run(source, records, renderer)
+    mapped = {(o.template_id, o.variable): o.lines for o in out.outcomes if o.reason is None}
+    assert mapped == {("dates", "now"): (2, 2), ("docs", "documents"): (4, 5)}
+    assert out.proposed == (
+        "Header.\n\n{{ policy }}\n\nNow: {{ now }}\nRelevant documents:\n{{ documents }}\n"
+    )
+
+
+def test_comments_and_a_missing_trailing_newline_are_handled(renderer):
+    source = "Header.\n{# the clock #}\nNow: {{ now }}\n\n{{ policy }}"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    out = run(source, records, renderer)
+    assert out.outcomes[0].lines == (3, 3)
+    assert out.proposed == "Header.\n{# the clock #}\n\n{{ policy }}\n\nNow: {{ now }}"
+
+
+def test_dynamic_first_line_leaves_no_leading_blank(renderer):
+    source = "Now: {{ now }}\n\nHeader.\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    out = run(source, records, renderer)
+    assert out.proposed == "Header.\n{{ policy }}\n\nNow: {{ now }}\n"
+
+
+def test_line_already_at_the_end_falls_back(renderer):
+    source = "Header.\n{{ policy }}\n\nNow: {{ now }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    reason = fallback(run(source, records, renderer))
+    assert "already at the end" in reason
+
+
+def test_models_whose_varying_text_maps_to_different_variables_fall_back(renderer):
+    source = "Header.\nNow: {{ now }} (updated {{ updated }})\n\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), updated=NOW.format(0), policy=POLICY),
+                   model="a") for i in range(3)]  # fmt: skip
+    records += [rec(i, render(source, now=NOW.format(0), updated=NOW.format(i), policy=POLICY),
+                    model="b") for i in range(3, 6)]  # fmt: skip
+    out = run(source, records, renderer)  # the plan has one step per model; both fall back
+    assert out.proposed is None
+    assert [o.reason for o in out.outcomes] == [
+        "the text that varies in message 0 maps to {{ now }} and {{ updated }}"
+    ] * 2
+
+
+def test_tool_and_advice_steps_are_not_template_steps(support, renderer):
+    tools = [[{"type": "function", "function": {"name": n}} for n in order]
+             for order in (("a", "b"), ("b", "a"), ("a", "b"))]  # fmt: skip
+    records = [rec(i, render(support, now="fixed", policy=POLICY)) for i in range(3)]
+    records = [replace(r, tools=t) for r, t in zip(records, tools, strict=True)]
+    out = run(support, records, renderer)
+    assert out.outcomes == ()
+
+
+def test_mapper_needs_a_text_message_at_the_index():
+    from cachelens.template_diff import _Fallback, _Mapper
+
+    with pytest.raises(_Fallback, match="no request has a text message at index 9"):
+        _Mapper("{{ x }}", support_records(), 9)
+
+
+# --- CLI ------------------------------------------------------------------------
+
+
+def write_trace(tmp_path, records):
+    trace = tmp_path / "trace.jsonl"
+    write_jsonl(records, trace)
+    return trace
+
+
+def analyze_args(tmp_path, trace, *extra):
+    return ["analyze", str(trace), "-o", str(tmp_path / "result.json"),
+            "--tokenizer", TINY_TOKENIZER, *extra]  # fmt: skip
+
+
+def test_cli_writes_the_proposed_template_and_prints_the_diff(tmp_path):
+    trace = write_trace(tmp_path, support_records())
+    out = tmp_path / "support.recommended.j2"
+    args = ["--template", str(TEMPLATES / "support.j2"), "--template-out", str(out)]
+    result = runner.invoke(app, analyze_args(tmp_path, trace, *args))
+    assert result.exit_code == 0, result.output
+    assert out.read_text() == "Header.\n\n{{ policy }}\n\nNow: {{ now }}\n"
+    assert "+Now: {{ now }}" in result.output
+    assert "{{ now }}" in result.output and f"wrote {out}" in result.output
+    assert (TEMPLATES / "support.j2").read_text() == "Header.\nNow: {{ now }}\n\n{{ policy }}\n"
+
+
+def test_cli_falls_back_without_writing(tmp_path):
+    trace = write_trace(tmp_path, support_records())
+    template = tmp_path / "other.j2"
+    template.write_text("Header.\nToday is a good day.\n\n{{ policy }}\n")
+    out = tmp_path / "other.recommended.j2"
+    result = runner.invoke(app, analyze_args(
+        tmp_path, trace, "--template", str(template), "--template-out", str(out)))  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert not out.exists()
+    assert "not found" in result.output and "plan" in result.output
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (("--template", "support.j2"), "--template-out"),
+        (("--template-out", "x.j2"), "--template"),
+        (("--template", "support.j2", "--template-out", "support.j2"), "overwrite"),
+        (("--template", "support.j2", "--template-out", "trace.jsonl"), "overwrite"),
+        (("--template", "support.j2", "--template-out", "result.json"), "differ"),
+        (("--template", "support.j2", "--template-out", "p.txt", "--plan", "p.txt"), "differ"),
+    ],
+)
+def test_cli_rejects_bad_template_options(tmp_path, extra, message):
+    trace = write_trace(tmp_path, support_records())
+    (tmp_path / "support.j2").write_text((TEMPLATES / "support.j2").read_text())
+    extra = [str(tmp_path / e) if e.endswith((".j2", ".jsonl", ".json", ".txt")) else e
+             for e in extra]  # fmt: skip
+    result = runner.invoke(app, analyze_args(tmp_path, trace, *extra))
+    assert result.exit_code != 0
+    assert message in result.output

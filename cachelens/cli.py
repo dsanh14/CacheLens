@@ -123,6 +123,23 @@ def analyze(
             readable=True,
         ),
     ] = None,
+    template: Annotated[
+        Path | None,
+        typer.Option(
+            help="Jinja template that renders one of the logged messages; the plan's moves "
+            "are mapped onto it and a reordered copy is proposed (CAC-28).",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+        ),
+    ] = None,
+    template_out: Annotated[
+        Path | None,
+        typer.Option(
+            help="Write the proposed template here (never over --template). Required with "
+            "--template; nothing is written when no step could be mapped."
+        ),
+    ] = None,
 ) -> None:
     """Simulate prefix caching over a request log and write an AnalysisResult."""
     from cachelens.analyze import AnalysisConfig
@@ -133,13 +150,23 @@ def analyze(
     from cachelens.restructure import format_plan
 
     # Cheap checks first, so a bad option fails before the tokenizer loads.
-    for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
+    if (template is None) != (template_out is None):
+        missing, given = ("--template-out", "--template") if template_out is None else (
+            "--template", "--template-out")  # fmt: skip
+        raise typer.BadParameter(f"{missing} is required with {given}", param_hint=f"'{missing}'")
+    outputs = ((output, "'--output'"), (plan, "'--plan'"), (template_out, "'--template-out'"))
+    for path, hint in outputs:
         if path is not None and _same_file(path, trace):
             raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
-    if plan is not None and _same_file(plan, output):
-        raise typer.BadParameter("must differ from --output", param_hint="'--plan'")
+        if path is not None and template is not None and _same_file(path, template):
+            raise typer.BadParameter("refusing to overwrite the input template", param_hint=hint)
+    for path, hint in outputs[1:]:
+        if path is not None and _same_file(path, output):
+            raise typer.BadParameter("must differ from --output", param_hint=hint)
+    if plan is not None and template_out is not None and _same_file(plan, template_out):
+        raise typer.BadParameter("must differ from --plan", param_hint="'--template-out'")
     table = pricing or (DEFAULT_PRICING_PATH if price is not None else None)
-    for path, hint in ((output, "'--output'"), (plan, "'--plan'")):
+    for path, hint in outputs:
         if path is not None and table is not None and _same_file(path, table):
             raise typer.BadParameter("refusing to overwrite the pricing table", param_hint=hint)
     chosen = None
@@ -179,6 +206,24 @@ def analyze(
     if plan is not None:
         plan.write_text(format_plan(res.recommendations))
         typer.echo(f"wrote {plan}")
+    if template is not None and template_out is not None:
+        from cachelens.template_diff import describe, diff_template
+
+        by_id = {r.request_id: r for r in records}
+        ordered = [by_id[o.request_id] for o in res.requests]
+        template_ids = [o.template_id for o in res.requests]
+        proposal = diff_template(
+            template.read_text(), ordered, template_ids, res.recommendations,
+            name=str(template), proposed_name=str(template_out),
+        )  # fmt: skip
+        for line in describe(proposal.outcomes, str(template)):
+            typer.echo(line)
+        if proposal.proposed is None:
+            typer.echo("no template change could be mapped; the plan stands, nothing written")
+        else:
+            typer.echo(proposal.diff, nl=False)
+            template_out.write_text(proposal.proposed)
+            typer.echo(f"wrote {template_out}")
 
 
 def _same_file(a: Path, b: Path) -> bool:

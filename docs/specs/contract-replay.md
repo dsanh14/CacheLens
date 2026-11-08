@@ -109,8 +109,10 @@ What the analysis core reads from a `ReplayResult`, and how each use was checked
 | --- | --- | --- |
 | `engine_info.block_size` | `compare.py` | Builds the simulator with `VllmPrefixCache.from_engine_info(info.model_dump())`, as this document prescribes; `tests/test_compare.py` |
 | `engine_info.tokenizer_id`, `engine_info.chat_template_hash` | `compare.py` | Must equal the renderer's identity (hash compared case-insensitively); a mismatch raises instead of comparing |
+| `engine_info` (all four fields) | `agreement.py` | The `original` and `recommended` replays must report an identical `EngineInfo`, `revision` included; otherwise the outputs are not comparable and it raises |
 | `requests[]` order, `requests[].request_id` | `compare.py`, `agreement.py` | Joined positionally to the Contract-1 records and to the other variant's replay; any reordering raises |
 | `requests[].prompt_tokens`, `requests[].cached_tokens` | `compare.py` | Compared per request with the simulation; a gap over one block is flagged |
+| `requests[].cached_tokens` | `agreement.py` | Summed per template for each variant; a recommendation is a win only when both replays are `measured`, the agreement rate meets the threshold, *and* the recommended sum exceeds the original |
 | `requests[].output_text` | `agreement.py` | Exact or normalized comparison between the `original` and `recommended` replays |
 | `provenance` | both | Only `measured` may be labeled "measured on vLLM CPU" or count as a win; `fixture` never can |
 | `variant` | `agreement.py` | Must be `original` then `recommended` |

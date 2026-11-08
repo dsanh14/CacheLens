@@ -348,19 +348,34 @@ def diff_template(
 _NO_NEWLINE = "\\ No newline at end of file"
 
 
+def _lf_lines(text: str) -> list[str]:
+    """Physical lines split on LF only, each keeping its LF if it had one.
+
+    ``str.splitlines`` would also split on form feeds and Unicode separators, which
+    ``_reorder`` keeps inside a line.
+    """
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    return lines
+
+
 def _diff(source: str, proposed: str, name: str, proposed_name: str) -> str:
     """A unified diff that applies with ``patch`` and reproduces ``proposed`` byte for byte.
 
     Lines are compared with their line endings, so a line that moves to the end of a
     file without a final newline is a deletion and an addition, not context; the
-    standard marker follows each line that has no newline.
+    standard marker follows each line that has no newline. The two file headers are
+    the first two records; a content line is never mistaken for one by its prefix.
     """
+    records = difflib.unified_diff(
+        _lf_lines(source), _lf_lines(proposed), fromfile=name, tofile=proposed_name,
+        lineterm="",
+    )  # fmt: skip
     out = []
-    for line in difflib.unified_diff(
-        source.splitlines(keepends=True), proposed.splitlines(keepends=True),
-        fromfile=name, tofile=proposed_name, lineterm="",
-    ):  # fmt: skip
-        if line.startswith(("--- ", "+++ ", "@@ ")):
+    for i, line in enumerate(records):
+        if i < 2 or line.startswith("@@ "):  # file headers, then hunk headers
             out.append(line)
         elif line.endswith("\n"):
             out.append(line[:-1])

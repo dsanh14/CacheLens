@@ -291,14 +291,18 @@ def apply_patch(tmp_path, name, source, diff):
         "Header.\nNow: {{ now }}\n\n{{ policy }}",
         "Now: {{ now }}\n{{ policy }}",  # Devin's example: the moved line becomes the EOF line
         "Header.\nNow: {{ now }}\n\n{{ policy }}\n",
+        "Header.\n-- {{ now }}\n\n{{ policy }}\n",  # a deleted line that looks like a header
+        "Header.\n++ {{ now }}\n\n{{ policy }}",  # an added one, at the EOF of a file without LF
+        "Header.\nNow: {{ now }}\f\n\n{{ policy }}\n",  # a form feed is not a line break
+        "Header.\nNow: {{ now }}\u2029\n\n{{ policy }}\n",  # nor a paragraph separator
     ],
 )
 def test_diff_applies_as_a_patch_and_reproduces_the_proposal(source, renderer, tmp_path):
     """Greptile and Devin on #35: one line per line, EOF markers, and patch-exact output."""
     records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
     out = run(source, records, renderer, name="a.j2", proposed_name="a.j2")
-    assert out.proposed is not None and out.proposed.endswith("Now: {{ now }}" + (
-        "\n" if source.endswith("\n") else ""))  # fmt: skip
+    assert out.proposed is not None and "{{ now }}" in out.proposed.rstrip("\n").split("\n")[-1]
+    assert out.proposed.endswith("\n") == source.endswith("\n")
     lines = out.diff.split("\n")
     assert lines[:2] == ["--- a.j2", "+++ a.j2"] and lines[-1] == ""
     assert all(ln[:1] in {"@", " ", "-", "+", "\\"} for ln in lines[2:-1])

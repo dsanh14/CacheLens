@@ -49,6 +49,16 @@ def payload():
     return json.loads((Path(__file__).parent / "fixtures/analysis-result.example.json").read_text())
 
 
+def test_report_identifies_the_unmapped_rate_as_a_rendering_diagnostic(payload):
+    # Rendering quality is identified separately from simulation and pricing provenance.
+    payload["metadata"]["unmapped_segment_rate"] = 0.25
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    diagnostic = doc.block("rendering-diagnostic")
+    assert "25.0%" in diagnostic
+    assert "rendering diagnostic" in diagnostic
+    assert "estimated" not in diagnostic
+
+
 def test_report_shows_source_stats_and_is_deterministic(payload):
     # Preserve the supplied metrics and cause order without modifying or recomputing analysis.
     result = AnalysisResult.model_validate(payload)

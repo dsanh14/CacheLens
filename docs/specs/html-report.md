@@ -8,7 +8,9 @@ no JavaScript, CDN, tokenizer download or model call.
 Overview and per-template tables retain the source's counts, rates, cause
 order and provenance. Every statistics block carries its own label; a report
 never upgrades simulated values to measured ones. Missing templates have an
-explicit empty state. Configuration is shown separately from measurements.
+explicit empty state. Configuration is shown separately from measurements. The unmapped-segment
+rate is labeled as a rendering diagnostic, not attributed to cache simulation
+or published pricing.
 
 Input JSON is validated before creating output. Output must be a new file:
 existing reports, input aliases (including symlinks/hardlinks), and bundled
@@ -30,6 +32,11 @@ shown when available; null divergence is explicitly unavailable. Positions are
 zero-based offsets in that request's rendered prompt, not its raw messages.
 Span ranges are half-open [start,end), and retain the span's own request ID.
 No full prompt is reconstructed from an excerpt. Empty evidence is disclosed.
+
+Print styles expose collapsed detail content in browsers supporting
+[`::details-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::details-content).
+Verified with Chrome156 PDF output. Expand details before printing in older
+browsers that do not support this selector.
 
 ## Recommendations and estimates (CAC-30)
 

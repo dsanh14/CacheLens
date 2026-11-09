@@ -68,6 +68,7 @@ dd { margin: 0 0 12px; }
   main { max-width: none; padding: 0; }
   .panel { break-inside: avoid; }
   nav { display: none; }
+  details::details-content { content-visibility: visible !important; display: block !important; }
   a { color: inherit; }
 }
 </style>
@@ -79,7 +80,7 @@ dd { margin: 0 0 12px; }
 <header>
   <div class="eyebrow">CacheLens / offline analysis</div>
   <h1>Prefix reuse report</h1>
-  <p class="muted">Inspect the reusable prefixes, then trace each miss to its evidence.</p>
+  <p class="muted">Inspect reusable prefixes and their recorded miss causes.</p>
   <nav aria-label="Report sections"><a href="#overview">Overview</a>
     <a href="#templates">Templates</a><a href="#evidence">Miss evidence</a>
     <a href="#recommendations">Recommendations</a><a href="#metadata">Run metadata</a></nav>
@@ -211,7 +212,8 @@ dd { margin: 0 0 12px; }
     <dt>Chat-template hash</dt><dd><code>{{ result.metadata.chat_template_hash }}</code></dd>
     <dt>Cache rules</dt><dd>{{ result.metadata.rule_set }} · capacity:
       {{ result.metadata.cache_capacity_blocks if result.metadata.cache_capacity_blocks is not none else "unbounded" }} blocks</dd>
-    <dt>Unmapped-segment rate</dt><dd>{{ percent(result.metadata.unmapped_segment_rate) }}</dd>
+    <dt>Unmapped-segment rate</dt><dd id="rendering-diagnostic">{{ percent(result.metadata.unmapped_segment_rate) }}
+      {{ badge("rendering diagnostic") }}</dd>
     <dt>Schema / CacheLens version</dt><dd>{{ result.metadata.schema_version }} / {{ result.metadata.cachelens_version }}</dd></dl>
 </section>
 <footer>One self-contained file. Statistics retain their supplied provenance.

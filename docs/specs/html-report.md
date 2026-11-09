@@ -36,3 +36,8 @@ shown when available; null divergence is explicitly unavailable. Positions are
 zero-based offsets in that request's rendered prompt, not its raw messages.
 Span ranges are half-open [start,end), and retain the span's own request ID.
 No full prompt is reconstructed from an excerpt. Empty evidence is disclosed.
+
+Print styles expose collapsed detail content in browsers supporting
+[`::details-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::details-content).
+Verified with Chrome156 PDF output. Expand details before printing in older
+browsers that do not support this selector.

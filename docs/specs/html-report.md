@@ -30,3 +30,16 @@ shown when available; null divergence is explicitly unavailable. Positions are
 zero-based offsets in that request's rendered prompt, not its raw messages.
 Span ranges are half-open [start,end), and retain the span's own request ID.
 No full prompt is reconstructed from an excerpt. Empty evidence is disclosed.
+
+## Recommendations and estimates (CAC-30)
+
+The report displays each template's ordered plan, with each step labeled
+"Applied in simulation" or "Not applied". Before/after counts and shares come
+from the saved result; absent after values and missing prompt diffs are explicit.
+Unified diffs are escaped text and preserve their original line breaks.
+
+Overall before/after statistics retain their separate provenance. A projection
+is not a measured improvement or proof of behavior agreement. Optional input
+costs are labeled "estimated from published pricing", retain the source/date,
+and price all requests at one selected rate. They use simulated reuse and exclude
+cache-write charges; the report describes a scenario, not a provider bill.

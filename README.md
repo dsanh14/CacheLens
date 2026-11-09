@@ -90,7 +90,10 @@ uv run cachelens report result.json -o report.html
 ```
 
 Open `report.html` in a browser. It contains overview and per-template statistics
-with provenance labels and top miss causes. Output must be a new filename.
+with provenance labels and top miss causes. Expand miss evidence to inspect
+rendered-prompt locations and excerpts. Recommendations include the plan,
+before/after simulated reuse and prompt diff; saved cost estimates show their
+pricing source and date. Output must be a new filename.
 See [report behavior](docs/specs/html-report.md).
 
 ## Evaluation

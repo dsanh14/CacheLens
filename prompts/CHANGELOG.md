@@ -54,3 +54,10 @@ File: `prompts/analysis-core-v1.md`. Initial prompt for the analysis core (Steps
 - "out of the sharedx" → out of the shared prefix
 - "offset m" → offset map; "a transformed t" → a transformed request
 - "Callreplay(" → call `replay(`; "`CLAUDE.md`.f none exist" → if none exist; "cflicts" → conflicts
+
+## 2026-11-09 — reporting-v1
+
+Codifies the report session's provenance/escaping/output protections and offline
+verification. Adds exact browser-viewport checks after a headless window capture
+was cropped, and requires installed-wheel verification of packaged templates.
+The prompt is a reusable codification, not a claim of a verbatim original.

@@ -16,6 +16,7 @@ header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bott
            color: var(--accent); font-weight: 700; }
 h1 { font-size: 2.5rem; line-height: 1.2; letter-spacing: -.045em; margin: 10px 0; }
 h2 { font-size: 1.4rem; letter-spacing: -.025em; margin: 0 0 12px; }
+article { margin: 22px 0; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 h3 { font-size: 1.1rem; margin: 0; }
 p { margin: 8px 0; }
 .muted, small { color: var(--muted); }
@@ -81,7 +82,7 @@ dd { margin: 0 0 12px; }
   <p class="muted">Inspect the reusable prefixes, then trace each miss to its evidence.</p>
   <nav aria-label="Report sections"><a href="#overview">Overview</a>
     <a href="#templates">Templates</a><a href="#evidence">Miss evidence</a>
-    <a href="#metadata">Run metadata</a></nav>
+    <a href="#recommendations">Recommendations</a><a href="#metadata">Run metadata</a></nav>
 </header>
 <section id="overview">
   <div class="section-heading"><h2>Run overview</h2>{{ badge(result.overall.provenance) }}</div>
@@ -94,7 +95,7 @@ dd { margin: 0 0 12px; }
       <small>{{ result.overall.hit_count }} of {{ result.overall.request_count }} requests</small></div>
     <div class="metric"><span>Requests analyzed</span>
       <strong>{{ result.overall.request_count }}</strong>
-      <small>{{ result.templates|length }} templates</small></div>
+      <small>Templates: {{ result.templates|length }}</small></div>
     <div class="metric"><span>Cache block size</span>
       <strong>{{ result.metadata.block_size }}</strong><small>tokens per block · configuration</small></div>
   </div>
@@ -115,7 +116,7 @@ dd { margin: 0 0 12px; }
           <div class="bar" aria-hidden="true"><i style="width:{{ template.stats.cached_token_share * 100 }}%"></i></div>
           <small>{{ template.stats.cached_tokens }} / {{ template.stats.prompt_tokens }} tokens</small></td>
         <td>{% for cause in template.top_causes %}
-          <div>{{ cause.label }} · {{ cause.tokens_lost }} tokens · {{ cause.miss_count }} misses
+          <div>{{ cause.label }} · {{ cause.tokens_lost }} tokens · misses: {{ cause.miss_count }}
             {{ badge(cause.provenance) }}</div>
           {% else %}No miss causes recorded.{% endfor %}</td>
       </tr>{% endfor %}
@@ -153,6 +154,57 @@ dd { margin: 0 0 12px; }
   </details>
   {% else %}<p class="empty">No miss evidence was recorded.</p>{% endfor %}
 </section>
+<section class="panel" id="projection">
+  <h2>Projected cache reuse</h2>
+  {% if result.overall_after is not none %}
+  <p id="projection-before">Before: <strong>{{ percent(result.overall.cached_token_share) }}</strong> cached-token share
+    ({{ result.overall.cached_tokens }} / {{ result.overall.prompt_tokens }} prompt tokens)
+    {{ badge(result.overall.provenance) }}</p>
+  <p id="projection-after">After: <strong>{{ percent(result.overall_after.cached_token_share) }}</strong> cached-token share
+    ({{ result.overall_after.cached_tokens }} / {{ result.overall_after.prompt_tokens }} prompt tokens)
+    {{ badge(result.overall_after.provenance) }}</p>
+  <p class="muted">After values come from re-simulated request copies. Behavior agreement is not established by this projection.</p>
+  {% else %}<p class="empty">No overall re-simulation was recorded.</p>{% endif %}
+</section>
+<section class="panel" id="recommendations">
+  <h2>Recommendations by template</h2>
+  {% for recommendation in result.recommendations %}
+  <article id="recommendation-{{ loop.index }}">
+    <h3>{{ recommendation.template_id }}</h3>
+    <p>Before: <strong>{{ percent(recommendation.before.cached_token_share) }}</strong> cached-token share
+      ({{ recommendation.before.cached_tokens }} / {{ recommendation.before.prompt_tokens }} tokens)
+      {{ badge(recommendation.before.provenance) }}</p>
+    {% if recommendation.after is not none %}
+    <p>After: <strong>{{ percent(recommendation.after.cached_token_share) }}</strong> cached-token share
+      ({{ recommendation.after.cached_tokens }} / {{ recommendation.after.prompt_tokens }} tokens)
+      {{ badge(recommendation.after.provenance) }}</p>
+    {% else %}<p class="muted">No steps were applied in simulation; after statistics are unavailable.</p>{% endif %}
+    <ol>{% for step in recommendation.steps %}
+      <li><strong>{{ step.rule }}</strong> · {{ step.cause }}
+        {{ badge("Applied in simulation" if step.applied else "Not applied") }}
+        {% if step.message_index is not none %}<span> · Message index {{ step.message_index }}</span>{% endif %}
+        <p>{{ step.detail }}</p></li>
+    {% endfor %}</ol>
+    {% if recommendation.prompt_diff is not none %}
+    <details><summary>Prompt diff · example request {{ recommendation.example_request_id if recommendation.example_request_id is not none else "not recorded" }}</summary>
+      <pre id="diff-{{ loop.index }}"><code>{{ recommendation.prompt_diff }}</code></pre>
+    </details>
+    {% else %}<p class="muted">No prompt diff was recorded.</p>{% endif %}
+  </article>
+  {% else %}<p class="empty">No recommendations were recorded.</p>{% endfor %}
+</section>
+{% if result.cost_estimate is not none %}{% set cost = result.cost_estimate %}
+<section class="panel" id="cost">
+  <div class="section-heading"><h2>Input cost scenario</h2>{{ badge("estimated from published pricing") }}</div>
+  <p><strong>Before: ${{ "%.7f"|format(cost.input_cost_before_usd) }} USD</strong><br>
+    {% if cost.input_cost_after_usd is not none %}
+    <strong>After: ${{ "%.7f"|format(cost.input_cost_after_usd) }} USD</strong>
+    {% else %}After: not available{% endif %}</p>
+  <p>{{ cost.pricing_key }} · as of {{ cost.as_of }}<br>Source: {{ cost.source_url }}</p>
+  <p class="muted">Input tokens only, priced at one selected rate for every request.
+    Reuse follows simulated vLLM rules; cache-write charges are excluded. This is a scenario, not a provider bill.</p>
+</section>
+{% endif %}
 <section class="panel" id="metadata">
   <h2>Run metadata</h2>
   <dl><dt>Tokenizer</dt><dd>{{ result.metadata.tokenizer_id }}</dd>

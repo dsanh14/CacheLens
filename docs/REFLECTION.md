@@ -48,6 +48,16 @@ Note (Diego, 2026-10-24): Claude's own tests for the "strict" loader covered fie
 
 ## Marc
 
+- **2026-11-09 — report verification needed the real artifact (Codex-assisted).**
+  The HTML report could pass renderer tests while a wheel omitted its template
+  or a narrow browser screenshot hid the actual layout. The session therefore
+  installed the built wheel into a temporary target and rendered outside the
+  checkout. Its first path assertion failed because macOS resolves `/var` to
+  `/private/var`; comparing resolved paths corrected the probe. Chrome's initial
+  window-size capture was cropped at mobile width; setting the viewport through
+  DevTools verified a real 390px page. Prompting lesson: specify the artifact and
+  viewport being verified, and distinguish harness failures from product bugs.
+
 - **2026-10-27 — C1 infrastructure session (Codex-assisted note, prepared on Marc's behalf).** The initial goal loop repeatedly stopped for skill approval. Marc then explicitly delegated design/plan approval with the constraint to keep changes concise and avoid overengineering; that clarified which routine decisions the agent could make while he was away. Local CI checks passed, but the first hosted run failed a pre-existing CLI diagnostic assertion because Typer enables ANSI terminal styling on GitHub Actions. Reproducing that environment and using plain test output fixed it without changing the CLI. A fresh GOAT review also found that malformed/truncated SSE was classified as a measured gate failure; two regression cases failed before distinguishing stream errors from completed-measurement mismatches. Prompting lesson: specify both approval authority and evidence boundaries. Fake replay data must stay labeled fixture, and a missing Docker runtime, OAuth approval, or historical spec cannot be replaced by an invented success. These are observations from the Codex session, not a claim that Claude Code's Linear read/create test has passed.
 
 - **2026-10-27 — test the native client, not its summary (Codex/Claude Code).** After Marc approved and authenticated Claude Code, six actual Linear MCP calls read CAC-13, created/fetched CAC-48, and canceled it. The assistant batched its final cancel/fetch despite being told to do them in order. A separate read-only native invocation after completion, plus an independent read, confirmed Canceled with no assignee. Lesson: ask for separate dependent tool turns and verify saved state; a success summary alone does not prove dispatch ordering. The smoke prompt is versioned with the course evidence.

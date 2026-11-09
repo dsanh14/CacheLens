@@ -1,0 +1,22 @@
+# Offline HTML report
+
+`cachelens report RESULT_JSON -o REPORT_HTML` renders a saved Contract-3
+`AnalysisResult` (schema0.2.0) as one offline HTML file. Jinja2 is already a
+runtime dependency; the packaged template includes its own CSS and requires
+no JavaScript, CDN, tokenizer download or model call.
+
+Overview and per-template tables retain the source's counts, rates, cause
+order and provenance. Every statistics block carries its own label; a report
+never upgrades simulated values to measured ones. Missing templates have an
+explicit empty state. Configuration is shown separately from measurements.
+
+Input JSON is validated before creating output. Output must be a new file:
+existing reports, input aliases (including symlinks/hardlinks), and bundled
+resources are protected by exclusive creation. Expected validation and I/O
+errors exit nonzero; a newly created partial output is removed on write failure.
+All input text is autoescaped, including identifiers and template-like text.
+
+The [layout mock](../design/report-mock.html) and its
+[browser capture](../design/report-mock.png) were retained before implementation.
+It uses illustrative committed-fixture values. It was prepared locally because
+Claude Design/v0 tools were unavailable; no external design-tool use is claimed.

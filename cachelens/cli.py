@@ -49,6 +49,30 @@ def schema(
 
 
 @app.command()
+def report(
+    analysis: Annotated[
+        Path, typer.Argument(help="Saved AnalysisResult JSON.", exists=True, dir_okay=False)
+    ],
+    output: Annotated[Path, typer.Option("--output", "-o", help="New offline HTML file.")],
+) -> None:
+    """Render saved analysis as an offline HTML report; existing files are protected."""
+    from cachelens.report import render_report
+
+    created = False
+    try:
+        data = result.AnalysisResult.model_validate_json(analysis.read_text(encoding="utf-8"))
+        content = render_report(data).encode("utf-8")
+        with output.open("xb") as destination:
+            created = True
+            destination.write(content)
+    except (OSError, ValueError) as exc:
+        if created:
+            output.unlink(missing_ok=True)
+        raise typer.BadParameter(str(exc)) from None
+    typer.echo(f"wrote HTML report to {output}")
+
+
+@app.command()
 def synth(
     output: Annotated[Path, typer.Option("--output", "-o", help="Trace JSONL to write.")],
     requests: Annotated[int, typer.Option("--requests", "-n")] = 500,

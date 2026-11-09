@@ -81,6 +81,18 @@ uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.jso
 
 The fetch is about 52 MB and needs network access. The converted log is about 250 MB, and the analysis takes about 80 s and 8 GB of memory. Fetched and converted files go under `data/`, which git ignores. Results and caveats are in [`docs/eval/real-log.md`](docs/eval/real-log.md).
 
+## Offline HTML report
+
+Render saved analysis without rerunning tokenization or analysis:
+
+```sh
+uv run cachelens report result.json -o report.html
+```
+
+Open `report.html` in a browser. It contains overview and per-template statistics
+with provenance labels and top miss causes. Output must be a new filename.
+See [report behavior](docs/specs/html-report.md).
+
 ## Evaluation
 
 - **Miss classifier:** [`docs/eval/classifier.md`](docs/eval/classifier.md) reports per-class precision, recall and F1, plus confusion matrices, on held-out synthetic seeds. Regenerate it with `uv run python -m cachelens.eval.classifier --out docs/eval/classifier.md`.

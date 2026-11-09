@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CacheLens · Prefix reuse report</title>
+<style>
+:root { color-scheme: light; --ink: #202a2d; --muted: #5e6b6d; --paper: #f5f4ef;
+        --line: #d9ded8; --accent: #176a5a; --soft: #e8f1e9; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+       font: 16px/1.6 system-ui, sans-serif; }
+main { max-width: 1120px; margin: auto; padding: 44px 28px 80px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 28px; }
+.eyebrow { font-size: .75rem; text-transform: uppercase; letter-spacing: .16em;
+           color: var(--accent); font-weight: 700; }
+h1 { font-size: 2.5rem; line-height: 1.2; letter-spacing: -.045em; margin: 10px 0; }
+h2 { font-size: 1.4rem; letter-spacing: -.025em; margin: 0 0 12px; }
+h3 { font-size: 1.1rem; margin: 0; }
+p { margin: 8px 0; }
+.muted, small { color: var(--muted); }
+.badge { display: inline-block; background: var(--soft); color: var(--accent);
+         border: 1px solid #c3d9c8; border-radius: 4px; font-size: .75rem;
+         line-height: 1.6; padding: 2px 8px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+           gap: 14px; margin: 20px 0 28px; }
+.metric, .panel { background: #fff; border: 1px solid var(--line);
+                  border-radius: 10px; padding: 22px; }
+.metric strong { display: block; font-size: 2rem; line-height: 1.4;
+                 font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.metric span { font-size: .85rem; color: var(--muted); }
+.panel { margin: 16px 0 26px; }
+.section-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: 13px 10px; border-bottom: 1px solid var(--line);
+         vertical-align: top; }
+th { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+th:first-child, td:first-child { padding-left: 0; }
+.bar { height: 6px; background: #e8ede7; border-radius: 4px; width: 140px;
+       max-width: 100%; margin-top: 7px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+nav { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 18px; }
+a { color: var(--accent); }
+.empty { padding: 20px 0; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: .8rem;
+         color: var(--muted); }
+code, dd { overflow-wrap: anywhere; }
+dt { font-weight: 600; }
+dd { margin: 0 0 12px; }
+@media (max-width: 700px) {
+  main { padding: 26px 16px 48px; }
+  h1 { font-size: 2rem; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .metric, .panel { padding: 16px; }
+  .metric strong { font-size: 1.7rem; }
+  .section-heading { align-items: flex-start; flex-direction: column; }
+  table { min-width: 580px; }
+}
+@media print {
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .panel { break-inside: avoid; }
+  nav { display: none; }
+  a { color: inherit; }
+}
+</style>
+</head>
+<body>
+{% macro badge(label) -%}<span class="badge">{{ label }}</span>{%- endmacro %}
+{% macro percent(value) -%}{{ "%.1f"|format(value * 100) }}%{%- endmacro %}
+<main>
+<header>
+  <div class="eyebrow">CacheLens / offline analysis</div>
+  <h1>Prefix reuse report</h1>
+  <p class="muted">Inspect the reusable prefixes, then trace each miss to its evidence.</p>
+  <nav aria-label="Report sections"><a href="#overview">Overview</a>
+    <a href="#templates">Templates</a><a href="#metadata">Run metadata</a></nav>
+</header>
+<section id="overview">
+  <div class="section-heading"><h2>Run overview</h2>{{ badge(result.overall.provenance) }}</div>
+  <div class="metrics">
+    <div class="metric"><span>Cached-token share</span>
+      <strong>{{ percent(result.overall.cached_token_share) }}</strong>
+      <small>{{ result.overall.cached_tokens }} of {{ result.overall.prompt_tokens }} prompt tokens</small></div>
+    <div class="metric"><span>Request hit rate</span>
+      <strong>{{ percent(result.overall.hit_rate) }}</strong>
+      <small>{{ result.overall.hit_count }} of {{ result.overall.request_count }} requests</small></div>
+    <div class="metric"><span>Requests analyzed</span>
+      <strong>{{ result.overall.request_count }}</strong>
+      <small>{{ result.templates|length }} templates</small></div>
+    <div class="metric"><span>Cache block size</span>
+      <strong>{{ result.metadata.block_size }}</strong><small>tokens per block · configuration</small></div>
+  </div>
+</section>
+<section class="panel" id="templates">
+  <h2>Template breakdown</h2>
+  {% if result.templates %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Template</th><th scope="col">Requests</th>
+      <th scope="col">Hit rate</th><th scope="col">Cached-token share</th>
+      <th scope="col">Top miss causes</th></tr></thead>
+    <tbody>{% for template in result.templates %}
+      <tr id="template-{{ loop.index }}">
+        <td><strong>{{ template.template_id }}</strong><br>
+          <small>{{ template.template_id_source }} ID</small><br>{{ badge(template.stats.provenance) }}</td>
+        <td>{{ template.stats.request_count }}</td><td>{{ percent(template.stats.hit_rate) }}</td>
+        <td>{{ percent(template.stats.cached_token_share) }}
+          <div class="bar" aria-hidden="true"><i style="width:{{ template.stats.cached_token_share * 100 }}%"></i></div>
+          <small>{{ template.stats.cached_tokens }} / {{ template.stats.prompt_tokens }} tokens</small></td>
+        <td>{% for cause in template.top_causes %}
+          <div>{{ cause.label }} · {{ cause.tokens_lost }} tokens · {{ cause.miss_count }} misses
+            {{ badge(cause.provenance) }}</div>
+          {% else %}No miss causes recorded.{% endfor %}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">No templates were recorded.</p>{% endif %}
+</section>
+<section class="panel" id="metadata">
+  <h2>Run metadata</h2>
+  <dl><dt>Tokenizer</dt><dd>{{ result.metadata.tokenizer_id }}</dd>
+    <dt>Chat-template hash</dt><dd><code>{{ result.metadata.chat_template_hash }}</code></dd>
+    <dt>Cache rules</dt><dd>{{ result.metadata.rule_set }} · capacity:
+      {{ result.metadata.cache_capacity_blocks if result.metadata.cache_capacity_blocks is not none else "unbounded" }} blocks</dd>
+    <dt>Unmapped-segment rate</dt><dd>{{ percent(result.metadata.unmapped_segment_rate) }}</dd>
+    <dt>Schema / CacheLens version</dt><dd>{{ result.metadata.schema_version }} / {{ result.metadata.cachelens_version }}</dd></dl>
+</section>
+<footer>One self-contained file. Statistics retain their supplied provenance.
+  Simulated reuse is a projection, not evidence of model behavior agreement.</footer>
+</main>
+</body>
+</html>

@@ -8,7 +8,9 @@ no JavaScript, CDN, tokenizer download or model call.
 Overview and per-template tables retain the source's counts, rates, cause
 order and provenance. Every statistics block carries its own label; a report
 never upgrades simulated values to measured ones. Missing templates have an
-explicit empty state. Configuration is shown separately from measurements.
+explicit empty state. Configuration is shown separately from measurements. The unmapped-segment
+rate is labeled as a rendering diagnostic, not attributed to cache simulation
+or published pricing.
 
 Input JSON is validated before creating output. Output must be a new file:
 existing reports, input aliases (including symlinks/hardlinks), and bundled

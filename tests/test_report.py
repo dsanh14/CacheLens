@@ -135,3 +135,67 @@ def test_report_treats_untrusted_identifiers_as_text(payload):
     assert hostile in doc.text
     assert not any(tag in {"script", "img", "iframe", "object"} for tag, _ in doc.tags)
     assert not any(key.startswith("on") for _, attrs in doc.tags for key in attrs)
+
+
+def test_report_explains_miss_location_and_evidence(payload):
+    # Each miss retains its reference, rendered-prompt offsets, cause and supporting excerpt.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "No reference divergence recorded" in doc.block("miss-1")
+    second = doc.block("miss-2")
+    for value in [
+        "r2",
+        "support-bot",
+        "simulated",
+        "dynamic_field",
+        "r1",
+        "Token offset 21",
+        "Character offset 52",
+        "Message index 0",
+        "system",
+        "dynamic_field.volatile_pattern",
+        "iso_timestamp",
+        "varying_chars: 20",
+        "[45, 65)",
+        "2026-10-24T10:31:07Z",
+    ]:
+        assert value in second
+
+
+def test_report_preserves_zero_locations_and_tool_schema_flag(payload):
+    # Zero positions and a tool index remain visible rather than disappearing as falsey values.
+    d = payload["misses"][1]["divergence"]
+    d.update(
+        token_index=0,
+        char_index=0,
+        message_index=None,
+        tool_index=0,
+        role=None,
+        segment_kind="tool",
+        in_tool_schema=True,
+    )
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    for value in ["Token offset 0", "Character offset 0", "Tool index 0", "Tool schema: yes"]:
+        assert value in doc.block("miss-2")
+
+
+def test_report_keeps_all_misses_and_escapes_evidence(payload):
+    # Evidence is literal text, including hostile excerpts, facts and references to other requests.
+    hostile = "<img src=x onerror=alert(1)>{{ 7 * 7 }}"
+    evidence = payload["misses"][1]["cause"]["evidence"]
+    evidence.update(detail=hostile, facts={hostile: hostile, "zero": 0, "flag": False})
+    evidence["spans"][0].update(request_id="r1", excerpt=hostile)
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "r1" in doc.block("miss-1")
+    assert "r2" in doc.block("miss-2")
+    assert hostile in doc.block("miss-2")
+    assert "Excerpt from r1" in doc.block("miss-2")
+    assert "zero: 0" in doc.block("miss-2")
+    assert "flag: False" in doc.block("miss-2")
+    assert not any(tag in {"script", "img", "iframe", "object"} for tag, _ in doc.tags)
+
+
+def test_report_states_when_no_miss_evidence_is_available(payload):
+    # An empty miss vector is disclosed explicitly even when aggregate cause summaries exist.
+    payload["misses"] = []
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "No miss evidence was recorded" in doc.block("evidence")

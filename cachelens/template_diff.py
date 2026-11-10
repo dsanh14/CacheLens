@@ -76,9 +76,25 @@ class _Fallback(Exception):
     """The plan stands; ``str(exc)`` says why."""
 
 
+def _environment(keep_trailing_newline: bool, **options: object) -> Environment:
+    """A Jinja environment for prompt templates, which are plain text, never HTML.
+
+    Autoescaping must stay off: the template has to reproduce the logged message
+    byte for byte, and escaping ``<`` or ``&`` in a value would break that. Nothing
+    rendered here reaches a browser.
+    """
+    return Environment(
+        keep_trailing_newline=keep_trailing_newline,
+        # Deliberate: see the docstring.
+        # nosemgrep: python.jinja2.security.audit.autoescape-disabled-false.incorrect-autoescape-disabled  # noqa: E501
+        autoescape=False,
+        **options,
+    )
+
+
 def _segments(source: str, *, keep_trailing_newline: bool) -> list[_Segment]:
     """The template as literal text and ``{{ variable }}`` segments, or a fallback."""
-    env = Environment(keep_trailing_newline=keep_trailing_newline)
+    env = _environment(keep_trailing_newline)
     try:
         tree = env.parse(source)
     except TemplateSyntaxError as exc:
@@ -164,7 +180,7 @@ def _locate(
 
 
 def _render(source: str, values: dict[str, str], *, keep_trailing_newline: bool) -> str:
-    env = Environment(keep_trailing_newline=keep_trailing_newline, undefined=StrictUndefined)
+    env = _environment(keep_trailing_newline, undefined=StrictUndefined)
     return env.from_string(source).render(**values)
 
 

@@ -257,6 +257,16 @@ def test_dynamic_first_line_leaves_no_leading_blank(renderer):
     assert out.proposed == "Header.\n{{ policy }}\n\nNow: {{ now }}\n"
 
 
+def test_heading_that_introduces_more_than_the_variable_falls_back(renderer):
+    # "Answer in this format:" also governs "JSON only."; moving it would change the prompt.
+    source = "Answer strictly in this format:\nNow: {{ now }}\nJSON only.\n\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    out = run(source, records, renderer)
+    [step] = out.outcomes
+    assert out.proposed is None and step.lines is None
+    assert "heading" in step.reason and "line 1" in step.reason
+
+
 @pytest.mark.parametrize("separator", ["\n\n", "\n"])
 def test_line_already_at_the_end_falls_back(separator, renderer):
     """Spacing alone must not count as a move (Devin on #35)."""
@@ -402,3 +412,24 @@ def test_cli_rejects_bad_template_options(tmp_path, extra, message):
     result = runner.invoke(app, analyze_args(tmp_path, trace, *extra))
     assert result.exit_code != 0
     assert message in result.output
+
+
+def test_cli_rejects_an_unreadable_template_before_writing_anything(tmp_path):
+    # A template that isn't UTF-8 is a --template error, not a traceback after result.json.
+    trace = write_trace(tmp_path, support_records())
+    template = tmp_path / "latin1.j2"
+    template.write_bytes("Header \xe9.\nNow: {{ now }}\n".encode("latin-1"))
+    args = ["--template", str(template), "--template-out", str(tmp_path / "o.j2")]
+    result = runner.invoke(app, analyze_args(tmp_path, trace, *args))
+    assert result.exit_code == 2, result.output
+    assert "--template" in result.output and "UTF-8" in result.output
+    assert not (tmp_path / "result.json").exists() and not (tmp_path / "o.j2").exists()
+
+
+def test_cli_says_the_simulated_numbers_are_not_for_the_template(tmp_path):
+    # Honest labels: the plan's simulated "after" is not a projection for the reordered template.
+    trace = write_trace(tmp_path, support_records())
+    args = ["--template", str(TEMPLATES / "support.j2"), "--template-out", str(tmp_path / "o.j2")]
+    result = runner.invoke(app, analyze_args(tmp_path, trace, *args))
+    assert result.exit_code == 0, result.output
+    assert "not re-simulated" in result.output and "structural" in result.output

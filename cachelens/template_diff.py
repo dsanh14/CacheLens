@@ -177,11 +177,20 @@ def _nonblank_lines(text: str) -> list[str]:
 
 
 def _lines_to_move(source_lines: list[str], lineno: int) -> tuple[int, int]:
-    """1-based inclusive lines: the variable's line, plus a heading above it ending in ``:``."""
-    start = lineno
-    if start > 1 and source_lines[start - 2].rstrip().endswith(":"):
-        start -= 1
-    return start, lineno
+    """1-based inclusive lines: the variable's line, plus a heading above it ending in ``:``.
+
+    The heading travels only when the variable's line ends its paragraph. If more
+    lines follow, the heading introduces them too, and moving it (or leaving it
+    behind) would change what the prompt says, so the plan stands.
+    """
+    if lineno == 1 or not source_lines[lineno - 2].rstrip().endswith(":"):
+        return lineno, lineno
+    if lineno < len(source_lines) and source_lines[lineno].strip():
+        raise _Fallback(
+            f"the heading on line {lineno - 1} also introduces the lines after line {lineno}, "
+            "so it cannot move with the variable"
+        )
+    return lineno - 1, lineno
 
 
 def _reorder(source: str, blocks: Sequence[tuple[int, int]]) -> str:

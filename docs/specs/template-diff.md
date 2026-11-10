@@ -14,11 +14,16 @@ restructurer does) moves to the end of the template, after the static text. The
 proposal is written to `--template-out`, never over `--template`, and only when at
 least one step could be mapped. The unified diff is printed.
 
+The heading moves only when the variable's line ends its paragraph (a blank line
+or the end of the template follows). When more lines follow, the heading
+introduces them too, so the step falls back and the plan stands.
+
 Within the message this is the cache-friendlier order: everything before the moved
 line stays byte-identical across requests. It differs from the plan's own move,
 which puts the text at the start of the final user message, so the plan's simulated
 `after` numbers are **not** a projection for the reordered template. No re-simulation
-of the template is done in this rung.
+of the template is done in this rung, and the CLI prints a note saying so whenever
+it writes a proposal.
 
 ## How the mapping is established
 
@@ -52,7 +57,10 @@ values are used only afterwards, for the structural checks.
   that does not produce the message, varying text across two variables, an
   ambiguous literal, control blocks, filters and attribute access, a variable used
   twice, adjacent variables, a tag spanning lines, whitespace control that joins
-  lines, an unapplied step, and a line already at the end.
+  lines, an unapplied step, a line already at the end, and a heading that also
+  introduces the lines after the variable.
+- A `--template` that cannot be read as UTF-8 text is an option error raised before
+  the tokenizer loads; nothing is written.
 - The input template is never modified; `--template-out` must differ from
   `--template`, the trace, `--output`, `--plan` and the pricing table.
 - Deterministic; no model calls; no network.

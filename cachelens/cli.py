@@ -154,6 +154,14 @@ def analyze(
         missing, given = ("--template-out", "--template") if template_out is None else (
             "--template", "--template-out")  # fmt: skip
         raise typer.BadParameter(f"{missing} is required with {given}", param_hint=f"'{missing}'")
+    template_text = None
+    if template is not None:
+        try:
+            template_text = template.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise typer.BadParameter(
+                f"can't read the template as UTF-8 text: {exc}", param_hint="'--template'"
+            ) from None
     outputs = ((output, "'--output'"), (plan, "'--plan'"), (template_out, "'--template-out'"))
     for path, hint in outputs:
         if path is not None and _same_file(path, trace):
@@ -206,14 +214,14 @@ def analyze(
     if plan is not None:
         plan.write_text(format_plan(res.recommendations))
         typer.echo(f"wrote {plan}")
-    if template is not None and template_out is not None:
+    if template is not None and template_out is not None and template_text is not None:
         from cachelens.template_diff import describe, diff_template
 
         by_id = {r.request_id: r for r in records}
         ordered = [by_id[o.request_id] for o in res.requests]
         template_ids = [o.template_id for o in res.requests]
         proposal = diff_template(
-            template.read_text(), ordered, template_ids, res.recommendations,
+            template_text, ordered, template_ids, res.recommendations,
             name=str(template), proposed_name=str(template_out),
         )  # fmt: skip
         for line in describe(proposal.outcomes, str(template)):
@@ -222,8 +230,13 @@ def analyze(
             typer.echo("no template change could be mapped; the plan stands, nothing written")
         else:
             typer.echo(proposal.diff, nl=False)
-            template_out.write_text(proposal.proposed)
+            template_out.write_text(proposal.proposed, encoding="utf-8")
             typer.echo(f"wrote {template_out}")
+            typer.echo(
+                "note: the template proposal passed structural checks only and was not "
+                "re-simulated; the simulated numbers above are for the plan's move, not "
+                "for this reordered template."
+            )
 
 
 def _same_file(a: Path, b: Path) -> bool:

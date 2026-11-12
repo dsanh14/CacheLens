@@ -86,6 +86,30 @@ def synth(
 
 
 @app.command()
+def ingest(
+    raw: Annotated[
+        Path,
+        typer.Argument(
+            help="Raw chat-completions request JSONL.", exists=True, dir_okay=False, readable=True
+        ),
+    ],
+    output: Annotated[Path, typer.Option("--output", "-o", help="Contract-1 JSONL to write.")],
+) -> None:
+    """Normalize a raw request log into Contract-1 JSONL, keeping its order."""
+    from cachelens.ingest import ingest_jsonl
+    from cachelens.records import write_jsonl
+
+    if _same_file(output, raw):
+        raise typer.BadParameter("refusing to overwrite the input log", param_hint="'--output'")
+    try:
+        records = ingest_jsonl(raw)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="'RAW'") from None
+    write_jsonl(records, output)
+    typer.echo(f"wrote {len(records)} requests to {output}")
+
+
+@app.command()
 def analyze(
     trace: Annotated[
         Path,

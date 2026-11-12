@@ -47,6 +47,6 @@ Unified diffs are escaped text and preserve their original line breaks.
 
 Overall before/after statistics retain their separate provenance. A projection
 is not a measured improvement or proof of behavior agreement. Optional input
-costs are labeled "estimated from published pricing", retain the source/date,
+costs are labeled "estimated from published pricing", retain the source/date/rates,
 and price all requests at one selected rate. They use simulated reuse and exclude
 cache-write charges; the report describes a scenario, not a provider bill.

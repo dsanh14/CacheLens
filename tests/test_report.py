@@ -253,11 +253,14 @@ def test_report_escapes_recommendation_text_and_retains_diff_newlines(payload):
 
 @pytest.mark.parametrize("zero", [False, True])
 def test_report_labels_optional_cost_scenarios_and_keeps_source_as_text(payload, zero):
-    # Pricing scenarios retain zero values, provenance, source and date without executable URLs.
+    # Pricing scenarios retain zero values, provenance, source, date and rates without
+    # executable URLs, and format amounts as `cachelens analyze` does.
     cost = payload["cost_estimate"]
     cost["source_url"] = "javascript:alert('price')"
+    cost.update(input_cost_before_usd=0.2673851, input_cost_after_usd=12345.678)
     if zero:
         cost.update(input_cost_before_usd=0, input_cost_after_usd=0)
+    payload["metadata"]["rule_set"] = "custom-rules"
     doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
     section = doc.block("cost")
     for text in [
@@ -265,11 +268,33 @@ def test_report_labels_optional_cost_scenarios_and_keeps_source_as_text(payload,
         "example-model",
         "2026-10-28",
         "javascript:alert('price')",
-        "$0.0000000" if zero else "$0.0000752",
+        "$0.4",
+        "$0.1",
+        "simulated custom-rules rules",
+        "Before: $0.0000" if zero else "Before: $0.2674",
+        "After: $0.0000" if zero else "After: $12,345.6780",
     ]:
         assert text in section
-    assert ("After: $0.0000000" if zero else "After: $0.0000560") in section
+    assert "vLLM" not in section
     assert not any(attrs.get("href", "").startswith("javascript:") for _, attrs in doc.tags)
+
+
+def test_report_puts_headline_results_before_miss_evidence(payload):
+    # Projection, recommendations and cost come before the per-miss detail, and the nav
+    # links every section in page order.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    sections = [attrs["id"] for tag, attrs in doc.tags if tag == "section"]
+    links = [attrs["href"] for tag, attrs in doc.tags if tag == "a" and "href" in attrs]
+    assert sections == [
+        "overview",
+        "templates",
+        "projection",
+        "recommendations",
+        "cost",
+        "evidence",
+        "metadata",
+    ]
+    assert links == [f"#{id_}" for id_ in sections]
 
 
 def test_report_projection_labels_before_and_after_independently(payload):

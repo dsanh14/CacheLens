@@ -82,8 +82,10 @@ dd { margin: 0 0 12px; }
   <h1>Prefix reuse report</h1>
   <p class="muted">Inspect reusable prefixes and their recorded miss causes.</p>
   <nav aria-label="Report sections"><a href="#overview">Overview</a>
-    <a href="#templates">Templates</a><a href="#evidence">Miss evidence</a>
-    <a href="#recommendations">Recommendations</a><a href="#metadata">Run metadata</a></nav>
+    <a href="#templates">Templates</a><a href="#projection">Projection</a>
+    <a href="#recommendations">Recommendations</a>
+    {% if result.cost_estimate is not none %}<a href="#cost">Cost</a>{% endif %}
+    <a href="#evidence">Miss evidence</a><a href="#metadata">Run metadata</a></nav>
 </header>
 <section id="overview">
   <div class="section-heading"><h2>Run overview</h2>{{ badge(result.overall.provenance) }}</div>
@@ -124,36 +126,6 @@ dd { margin: 0 0 12px; }
     </tbody>
   </table></div>
   {% else %}<p class="empty">No templates were recorded.</p>{% endif %}
-</section>
-<section class="panel" id="evidence">
-  <h2>Miss evidence</h2>
-  <p class="muted">Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
-  {% for miss in result.misses %}
-  <details id="miss-{{ loop.index }}">
-    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} {{ badge(miss.provenance) }}</summary>
-    <p>{{ miss.tokens_lost }} reusable tokens lost · {{ miss.cached_tokens }} cached of
-      {{ miss.reusable_prefix_tokens }} reusable prefix tokens.</p>
-    {% if miss.divergence is not none %}{% set divergence = miss.divergence %}
-    <p>Reference request <code>{{ divergence.reference_request_id }}</code></p>
-    <div class="facts"><span>Token offset {{ divergence.token_index }}</span>
-      <span>Character offset {{ divergence.char_index }}</span>
-      <span>Segment: {{ divergence.segment_kind }}</span>
-      {% if divergence.message_index is not none %}<span>Message index {{ divergence.message_index }}</span>{% endif %}
-      {% if divergence.tool_index is not none %}<span>Tool index {{ divergence.tool_index }}</span>{% endif %}
-      <span>Role: {{ divergence.role if divergence.role is not none else "not recorded" }}</span>
-      <span>Tool schema: {{ "yes" if divergence.in_tool_schema else "no" }}</span></div>
-    {% else %}<p class="muted">No reference divergence recorded.</p>{% endif %}
-    <p><strong>{{ miss.cause.evidence.rule }}</strong></p>
-    <p>{{ miss.cause.evidence.detail }}</p>
-    {% if miss.cause.evidence.facts %}<ul>
-      {% for key, value in miss.cause.evidence.facts.items() %}<li>{{ key }}: {{ value }}</li>{% endfor %}
-    </ul>{% endif %}
-    {% for span in miss.cause.evidence.spans %}
-      <p class="muted">Excerpt from {{ span.request_id }} · characters [{{ span.char_start }}, {{ span.char_end }})</p>
-      <pre><code>{{ span.excerpt }}</code></pre>
-    {% else %}<p class="muted">No prompt excerpt was recorded.</p>{% endfor %}
-  </details>
-  {% else %}<p class="empty">No miss evidence was recorded.</p>{% endfor %}
 </section>
 <section class="panel" id="projection">
   <h2>Projected cache reuse</h2>
@@ -197,15 +169,47 @@ dd { margin: 0 0 12px; }
 {% if result.cost_estimate is not none %}{% set cost = result.cost_estimate %}
 <section class="panel" id="cost">
   <div class="section-heading"><h2>Input cost scenario</h2>{{ badge("estimated from published pricing") }}</div>
-  <p><strong>Before: ${{ "%.7f"|format(cost.input_cost_before_usd) }} USD</strong><br>
+  <p><strong>Before: ${{ "{:,.4f}".format(cost.input_cost_before_usd) }}</strong><br>
     {% if cost.input_cost_after_usd is not none %}
-    <strong>After: ${{ "%.7f"|format(cost.input_cost_after_usd) }} USD</strong>
+    <strong>After: ${{ "{:,.4f}".format(cost.input_cost_after_usd) }}</strong>
     {% else %}After: not available{% endif %}</p>
-  <p>{{ cost.pricing_key }} · as of {{ cost.as_of }}<br>Source: {{ cost.source_url }}</p>
+  <p>{{ cost.pricing_key }} · as of {{ cost.as_of }}<br>Source: {{ cost.source_url }}<br>
+    Rates per million input tokens: ${{ cost.uncached_input_usd_per_mtok }} uncached ·
+    ${{ cost.cached_input_usd_per_mtok }} cached</p>
   <p class="muted">Input tokens only, priced at one selected rate for every request.
-    Reuse follows simulated vLLM rules; cache-write charges are excluded. This is a scenario, not a provider bill.</p>
+    Reuse follows simulated {{ result.metadata.rule_set }} rules; cache-write charges are excluded. This is a scenario, not a provider bill.</p>
 </section>
 {% endif %}
+<section class="panel" id="evidence">
+  <h2>Miss evidence</h2>
+  <p class="muted">Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
+  {% for miss in result.misses %}
+  <details id="miss-{{ loop.index }}">
+    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} {{ badge(miss.provenance) }}</summary>
+    <p>{{ miss.tokens_lost }} reusable tokens lost · {{ miss.cached_tokens }} cached of
+      {{ miss.reusable_prefix_tokens }} reusable prefix tokens.</p>
+    {% if miss.divergence is not none %}{% set divergence = miss.divergence %}
+    <p>Reference request <code>{{ divergence.reference_request_id }}</code></p>
+    <div class="facts"><span>Token offset {{ divergence.token_index }}</span>
+      <span>Character offset {{ divergence.char_index }}</span>
+      <span>Segment: {{ divergence.segment_kind }}</span>
+      {% if divergence.message_index is not none %}<span>Message index {{ divergence.message_index }}</span>{% endif %}
+      {% if divergence.tool_index is not none %}<span>Tool index {{ divergence.tool_index }}</span>{% endif %}
+      <span>Role: {{ divergence.role if divergence.role is not none else "not recorded" }}</span>
+      <span>Tool schema: {{ "yes" if divergence.in_tool_schema else "no" }}</span></div>
+    {% else %}<p class="muted">No reference divergence recorded.</p>{% endif %}
+    <p><strong>{{ miss.cause.evidence.rule }}</strong></p>
+    <p>{{ miss.cause.evidence.detail }}</p>
+    {% if miss.cause.evidence.facts %}<ul>
+      {% for key, value in miss.cause.evidence.facts.items() %}<li>{{ key }}: {{ value }}</li>{% endfor %}
+    </ul>{% endif %}
+    {% for span in miss.cause.evidence.spans %}
+      <p class="muted">Excerpt from {{ span.request_id }} · characters [{{ span.char_start }}, {{ span.char_end }})</p>
+      <pre><code>{{ span.excerpt }}</code></pre>
+    {% else %}<p class="muted">No prompt excerpt was recorded.</p>{% endfor %}
+  </details>
+  {% else %}<p class="empty">No miss evidence was recorded.</p>{% endfor %}
+</section>
 <section class="panel" id="metadata">
   <h2>Run metadata</h2>
   <dl><dt>Tokenizer</dt><dd>{{ result.metadata.tokenizer_id }}</dd>

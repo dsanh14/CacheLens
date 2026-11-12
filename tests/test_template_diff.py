@@ -10,6 +10,7 @@ from conftest import TINY_TOKENIZER
 from jinja2 import Environment
 from typer.testing import CliRunner
 
+from cachelens import template_diff
 from cachelens.analyze import AnalysisConfig, analyze
 from cachelens.cli import app
 from cachelens.records import RequestRecord, write_jsonl
@@ -110,12 +111,11 @@ def test_names_are_used_in_the_diff_headers(support, renderer):
     assert out.diff.startswith("--- prompts/sys.j2\n+++ prompts/sys.new.j2\n")
 
 
-def test_source_is_returned_untouched_and_nothing_is_written(support, renderer, tmp_path):
+def test_source_is_returned_untouched_and_nothing_is_written(support, renderer):
     before = sorted(p.name for p in TEMPLATES.iterdir())
     out = run(support, support_records(), renderer)
     assert out.source == support
     assert sorted(p.name for p in TEMPLATES.iterdir()) == before
-    assert not list(tmp_path.iterdir())
 
 
 # --- Fallbacks: the plan stands, with a reason ----------------------------------
@@ -282,6 +282,94 @@ def test_moved_line_that_opens_a_multiline_comment_falls_back(renderer):
     records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
     reason = fallback(run(source, records, renderer))
     assert "does not parse" in reason and "comment" in reason
+
+
+# Marc on #35: a move can leave a comment's body behind as live template code. Jinja
+# accepts an unclosed ``{#`` when only whitespace follows it, so the moved opener is
+# legal at the end of the file and the lines it used to hide are code again.
+REVIVED = "{{ '' if range(3)|list else '' }}"  # renders "", so the line check alone passes
+
+
+def rendered_sources(monkeypatch) -> list[str]:
+    """Every template source handed to ``_render`` from here on."""
+    seen: list[str] = []
+    original = template_diff._render
+
+    def spy(source, values, **kwargs):
+        seen.append(source)
+        return original(source, values, **kwargs)
+
+    monkeypatch.setattr(template_diff, "_render", spy)
+    return seen
+
+
+def assert_only_the_subset_was_rendered(seen: list[str]) -> None:
+    """Nothing but literal text and ``{{ variable }}`` reached the renderer."""
+    for source in seen:
+        template_diff._segments(source, keep_trailing_newline=False)  # raises if not
+
+
+def test_moved_comment_opener_does_not_revive_commented_out_code(renderer, monkeypatch):
+    source = f"Header.\n{{{{ policy }}}}\nNow: {{{{ now }}}} {{#\n{REVIVED}\n{{#\n#}}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    seen = rendered_sources(monkeypatch)
+    reason = fallback(run(source, records, renderer))
+    assert "only {{ variable }}" in reason and "comment" in reason
+    assert_only_the_subset_was_rendered(seen)
+
+
+def test_revived_expression_that_would_raise_falls_back(renderer):
+    """An ordinary commented-out ``{{ user.name }}`` must not crash the analysis."""
+    source = "Header.\nNow: {{ now }} {#\n{{ user.name }}\n#}\n\n{{ policy }}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    reason = fallback(run(source, records, renderer))
+    assert "only {{ variable }}" in reason
+
+
+def test_opener_and_closer_moved_by_two_blocks_do_not_revive_code(renderer, monkeypatch):
+    source = (
+        "{{ policy }}\nNow: {{ now }}\nRelevant documents: {{ documents }} {#\n"
+        f"{REVIVED}\n{{#\n#}}\n"
+    )
+    docs = f"{DOCS[0]}\n{DOCS[1]}"
+    records = [rec(i, render(source, now=NOW.format(i), documents=docs, policy=POLICY),
+                   template="dates") for i in range(3)]  # fmt: skip
+    records += [rec(i, render(source, now=NOW.format(0), documents=f"{DOCS[i - 3]}\n{DOCS[i - 2]}",
+                              policy=POLICY), template="docs") for i in range(3, 8)]  # fmt: skip
+    seen = rendered_sources(monkeypatch)
+    out = run(source, records, renderer)
+    by_template = {o.template_id: o for o in out.outcomes}
+    assert by_template["dates"].variable == "now"  # this move alone is safe and stands
+    assert "only {{ variable }}" in by_template["docs"].reason
+    assert out.proposed == (
+        f"{{{{ policy }}}}\nRelevant documents: {{{{ documents }}}} {{#\n{REVIVED}\n{{#\n#}}\n"
+        "\nNow: {{ now }}\n"
+    )
+    assert_only_the_subset_was_rendered(seen)
+
+
+def test_proposal_that_loses_a_variable_falls_back(renderer):
+    """A kept opener that swallows a later variable changes the variable set."""
+    source = "Header.\n{# note\n#} Now: {{ now }}\n\n{{ policy }}\n{# end #}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    reason = fallback(run(source, records, renderer))
+    assert "same variables" in reason and "{{ policy }}" in reason
+
+
+@pytest.mark.parametrize("revived", ["{{ user.name }}", "{{ ''.__class__.__mro__ }}"])
+def test_render_backstop_falls_back_if_the_subset_check_is_bypassed(revived, renderer, monkeypatch):
+    """Second line of defense: a sandboxed render whose errors are fallbacks, not crashes."""
+    monkeypatch.setattr(template_diff, "_check_subset", lambda mapper, proposed: None)
+    source = f"Header.\nNow: {{{{ now }}}} {{#\n{revived}\n#}}\n\n{{{{ policy }}}}\n"
+    records = [rec(i, render(source, now=NOW.format(i), policy=POLICY)) for i in range(3)]
+    reason = fallback(run(source, records, renderer))
+    assert "does not render" in reason
+
+
+def test_templates_render_in_a_sandbox():
+    from jinja2.sandbox import SandboxedEnvironment
+
+    assert isinstance(template_diff._environment(False), SandboxedEnvironment)
 
 
 def apply_patch(tmp_path, name, source, diff):

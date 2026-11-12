@@ -18,9 +18,11 @@ The mapping is established against the logged message, not against a guess:
    ``:`` above it, like the restructurer) is what moves.
 4. Structural checks only: the original template, rendered with the request's
    extracted values, must reproduce the logged message exactly; the proposed
-   template, rendered with sentinel values and with the real ones, must contain the
-   same non-blank lines in a new order. None of this is evidence of behavioral
-   equivalence; that comes only from the Verify agreement check.
+   template must still be only literal text and the same ``{{ variable }}`` set
+   (a move can leave a comment's body behind as live code), and, rendered with
+   sentinel values and with the real ones, must contain the same non-blank lines
+   in a new order. None of this is evidence of behavioral equivalence; that comes
+   only from the Verify agreement check.
 
 When any step cannot be proven, the outcome carries the reason and the plan stands.
 The module never writes a file; the CLI writes the proposal to a separate path.
@@ -35,7 +37,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from jinja2 import Environment, StrictUndefined, TemplateSyntaxError, nodes
+from jinja2 import StrictUndefined, TemplateError, TemplateSyntaxError, nodes
+from jinja2.sandbox import SandboxedEnvironment
 
 from cachelens.classify import group_span_of
 from cachelens.records import RequestRecord
@@ -76,14 +79,18 @@ class _Fallback(Exception):
     """The plan stands; ``str(exc)`` says why."""
 
 
-def _environment(keep_trailing_newline: bool, **options: object) -> Environment:
+def _environment(keep_trailing_newline: bool, **options: object) -> SandboxedEnvironment:
     """A Jinja environment for prompt templates, which are plain text, never HTML.
 
     Autoescaping must stay off: the template has to reproduce the logged message
     byte for byte, and escaping ``<`` or ``&`` in a value would break that. Nothing
     rendered here reaches a browser.
+
+    The environment is sandboxed as a second line of defense. Only templates that
+    ``_segments`` accepted are rendered, and those hold nothing but literal text and
+    ``{{ variable }}``.
     """
-    return Environment(
+    return SandboxedEnvironment(
         keep_trailing_newline=keep_trailing_newline,
         # Deliberate: see the docstring.
         # nosemgrep: python.jinja2.security.audit.autoescape-disabled-false.incorrect-autoescape-disabled  # noqa: E501
@@ -287,10 +294,37 @@ def _content(record: RequestRecord, index: int) -> str | None:
     return content if isinstance(content, str) else None
 
 
+def _check_subset(mapper: _Mapper, proposed: str) -> None:
+    """The proposal is still only literal text and the source's ``{{ variable }}`` set.
+
+    Moving a line that opens or closes a ``{# comment #}`` can turn the comment's body
+    into live template code: Jinja accepts an unclosed ``{#`` when only whitespace
+    follows it, so the moved opener is legal at the end of the file. This runs before
+    the proposal is rendered, so such code is never evaluated.
+    """
+    try:
+        segments = _segments(proposed, keep_trailing_newline=mapper.keep_trailing_newline)
+    except _Fallback as exc:
+        raise _Fallback(
+            f"the reordered template is no longer plain text and variables ({exc}); "
+            "the moved lines split a tag or comment"
+        ) from None
+    before = {seg.value for seg in mapper.segments if seg.kind == "var"}
+    after = {seg.value for seg in segments if seg.kind == "var"}
+    if before != after:
+        changed = ", ".join(f"{{{{ {name} }}}}" for name in sorted(before ^ after))
+        raise _Fallback(
+            f"the reordered template would not use the same variables ({changed}); "
+            "the moved lines split a tag or comment"
+        )
+
+
 def _check_structure(mapper: _Mapper, proposed: str) -> None:
     """Structural only: the mapping reproduces the logged message, and the proposal keeps
-    every non-blank line (with sentinel values and with the real ones)."""
+    the template's subset and every non-blank line (with sentinel values and with the
+    real ones)."""
     keep = mapper.keep_trailing_newline
+    _check_subset(mapper, proposed)
     record = mapper.records[0]
     real = mapper.extracted(record)
     logged = _content(record, mapper.index)
@@ -304,11 +338,8 @@ def _check_structure(mapper: _Mapper, proposed: str) -> None:
         before = _render(mapper.source, values, keep_trailing_newline=keep)
         try:
             after = _render(proposed, values, keep_trailing_newline=keep)
-        except TemplateSyntaxError as exc:  # e.g. a moved line opened a multi-line comment
-            raise _Fallback(
-                f"the reordered template does not parse ({exc.message}, line {exc.lineno}); "
-                "the moved lines split a tag or comment"
-            ) from None
+        except TemplateError as exc:  # unreachable once _check_subset has passed
+            raise _Fallback(f"the reordered template does not render ({exc})") from None
         if _nonblank(before) != _nonblank(after):
             raise _Fallback(
                 "the reordered template would not render the same lines (whitespace control "

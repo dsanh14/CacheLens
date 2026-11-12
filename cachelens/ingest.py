@@ -1,7 +1,9 @@
 """Ingestion: raw chat-completions request logs to Contract-1 ``RequestRecord``s.
 
 Each line is one request body as sent, optionally with ``request_id``, ``timestamp``
-and ``provider``; every other key is kept, in order, as ``params``.
+and ``provider``; every other key is kept, in order, as ``params``. Record order,
+message and tool order, JSON key order and whitespace inside string values are
+preserved; formatting between JSON tokens is not.
 """
 
 from __future__ import annotations
@@ -15,14 +17,18 @@ from cachelens.records import RequestRecord
 _FIELDS = ("request_id", "timestamp", "provider", "model", "messages", "tools")
 
 
+def _or_default(value: Any, default: str) -> Any:
+    return default if value is None else value
+
+
 def _normalize(raw: Any, default_id: str) -> RequestRecord:
     if not isinstance(raw, dict):
         raise ValueError(f"a request must be a JSON object, got {type(raw).__name__}")
     return RequestRecord.from_dict(
         {
-            "request_id": raw.get("request_id") or default_id,
+            "request_id": _or_default(raw.get("request_id"), default_id),
             "timestamp": raw.get("timestamp"),
-            "provider": raw.get("provider") or "unknown",
+            "provider": _or_default(raw.get("provider"), "unknown"),
             "model": raw.get("model"),
             "messages": raw.get("messages"),
             "tools": raw.get("tools"),

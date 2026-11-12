@@ -51,3 +51,19 @@ def test_null_request_id_and_provider_get_the_defaults(tmp_path):
     )
     [record] = ingest_jsonl(path)
     assert (record.request_id, record.provider) == ("line-1", "unknown")
+
+
+def test_empty_request_id_and_provider_are_kept(tmp_path):
+    path = tmp_path / "raw.jsonl"
+    path.write_text(json.dumps({"request_id": "", "provider": "", "model": "m", "messages": []}))
+    [record] = ingest_jsonl(path)
+    assert (record.request_id, record.provider) == ("", "")
+
+
+@pytest.mark.parametrize("field", ["request_id", "provider"])
+@pytest.mark.parametrize("value", [False, 0])
+def test_falsy_non_string_id_or_provider_is_rejected(tmp_path, field, value):
+    path = tmp_path / "raw.jsonl"
+    path.write_text(json.dumps({field: value, "model": "m", "messages": []}))
+    with pytest.raises(ValueError, match=f"line 1: .*'{field}' must be a string"):
+        ingest_jsonl(path)

@@ -128,7 +128,7 @@
 
 ### CAC-20 · Log ingestion + normalization (JSONL first)
 - **Owner:** Marc (proposed) · **Cycle:** C2 · **Estimate:** 3 · **Labels:** `feature`, `infra`
-- Lossless parsing that preserves order and whitespace; it should eventually replace the direct Contract-1 loader.
+- Parsing that preserves record, message, tool and JSON key order and whitespace inside strings; it should eventually replace the direct Contract-1 loader.
 - **Acceptance:** fixture logs round-trip into `RequestRecord`s with no reordering.
 
 ### CAC-21 · Static HTML report v0

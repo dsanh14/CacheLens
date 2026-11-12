@@ -82,7 +82,7 @@ dd { margin: 0 0 12px; }
   <div class="metrics">
     <div class="metric"><span>Cached-token share</span>
       <strong>{{ percent(result.overall.cached_token_share) }}</strong>
-      <small>{{ result.overall.cached_tokens }} of {{ result.overall.prompt_tokens }} prompt tokens</small></div>
+      <small>{{ result.overall.cached_tokens|thousands }} of {{ result.overall.prompt_tokens|thousands }} prompt tokens</small></div>
     <div class="metric"><span>Request hit rate</span>
       <strong>{{ percent(result.overall.hit_rate) }}</strong>
       <small>{{ result.overall.hit_count }} of {{ result.overall.request_count }} requests</small></div>
@@ -107,9 +107,9 @@ dd { margin: 0 0 12px; }
         <td>{{ template.stats.request_count }}</td><td>{{ percent(template.stats.hit_rate) }}</td>
         <td>{{ percent(template.stats.cached_token_share) }}
           <div class="bar" aria-hidden="true"><i style="width:{{ template.stats.cached_token_share * 100 }}%"></i></div>
-          <small>{{ template.stats.cached_tokens }} / {{ template.stats.prompt_tokens }} tokens</small></td>
+          <small>{{ template.stats.cached_tokens|thousands }} / {{ template.stats.prompt_tokens|thousands }} tokens</small></td>
         <td>{% for cause in template.top_causes %}
-          <div>{{ cause.label }} · {{ cause.tokens_lost }} tokens · {{ cause.miss_count }} misses
+          <div>{{ cause.label }} · {{ cause.tokens_lost|thousands }} tokens · {{ cause.miss_count }} misses
             {{ badge(cause.provenance) }}</div>
           {% else %}No miss causes recorded.{% endfor %}</td>
       </tr>{% endfor %}

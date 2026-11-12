@@ -31,10 +31,23 @@ def test_fixture_round_trips_without_reordering(tmp_path):
 
 @pytest.mark.parametrize(
     ("line", "error"),
-    [("not json", "Expecting value"), ("[1]", "a request must be a JSON object, got list")],
+    [
+        ("not json", "Expecting value"),
+        ("[1]", "a request must be a JSON object, got list"),
+        (RAW.read_text().splitlines()[0], r"duplicate request_id 'req-1' \(first on line 1\)"),
+    ],
 )
 def test_bad_line_is_rejected_with_its_line_number(tmp_path, line, error):
     path = tmp_path / "raw.jsonl"
     path.write_text(RAW.read_text().splitlines()[0] + "\n\n" + line + "\n")
     with pytest.raises(ValueError, match=f"line 3: {error}"):
         ingest_jsonl(path)
+
+
+def test_null_request_id_and_provider_get_the_defaults(tmp_path):
+    path = tmp_path / "raw.jsonl"
+    path.write_text(
+        json.dumps({"request_id": None, "provider": None, "model": "m", "messages": []})
+    )
+    [record] = ingest_jsonl(path)
+    assert (record.request_id, record.provider) == ("line-1", "unknown")

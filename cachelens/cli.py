@@ -53,21 +53,39 @@ def report(
     analysis: Annotated[
         Path, typer.Argument(help="Saved AnalysisResult JSON.", exists=True, dir_okay=False)
     ],
-    output: Annotated[Path, typer.Option("--output", "-o", help="New offline HTML file.")],
+    output: Annotated[
+        Path,
+        typer.Option(
+            "--output", "-o", help="New offline HTML file ('-' is treated as a file name)."
+        ),
+    ],
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing report.")] = False,
 ) -> None:
     """Render saved analysis as an offline HTML report; existing files are protected."""
     from cachelens.report import render_report
 
+    # --force writes a sibling temp file and swaps it in, so a failed write keeps the old report.
+    target = output.with_name(f".{output.name}.tmp") if force else output
     created = False
     try:
         data = result.AnalysisResult.model_validate_json(analysis.read_text(encoding="utf-8"))
         content = render_report(data).encode("utf-8")
-        with output.open("xb") as destination:
+        if force and output.exists() and output.samefile(analysis):
+            raise typer.BadParameter(
+                f"{output} is the input analysis file", param_hint="'--output'"
+            )
+        with target.open("wb" if force else "xb") as destination:
             created = True
             destination.write(content)
+        if force:
+            os.replace(target, output)
+    except FileExistsError:
+        raise typer.BadParameter(
+            f"{output.name} already exists; pass --force to replace it", param_hint="'--output'"
+        ) from None
     except (OSError, ValueError) as exc:
         if created:
-            output.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
         raise typer.BadParameter(str(exc)) from None
     typer.echo(f"wrote HTML report to {output}")
 

@@ -78,6 +78,17 @@ def test_report_shows_source_stats_and_is_deterministic(payload):
     assert result.model_dump_json() == before
 
 
+def test_report_groups_token_count_digits(payload):
+    # Large token counts are readable at a glance.
+    payload["overall"].update(prompt_tokens=1916001, cached_tokens=940512)
+    payload["templates"][0]["stats"].update(prompt_tokens=1916001, cached_tokens=940512)
+    payload["templates"][0]["top_causes"][0]["tokens_lost"] = 12345
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "940,512 of 1,916,001 prompt tokens" in doc.block("overview")
+    assert "940,512 / 1,916,001 tokens" in doc.block("template-1")
+    assert "12,345 tokens" in doc.block("template-1")
+
+
 @pytest.mark.parametrize("provenance", ["measured", "estimated"])
 def test_report_preserves_each_stats_blocks_provenance(payload, provenance):
     # A template's own provenance is visible even when the overall run is simulated.

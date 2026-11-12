@@ -126,11 +126,12 @@ dd { margin: 0 0 12px; }
 </section>
 <section class="panel" id="evidence">
   <h2>Miss evidence</h2>
-  <p class="muted">Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
-  {% for miss in result.misses %}
+  <p class="muted">Sorted by tokens lost, highest first. Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
+  {% for miss in result.misses|sort(attribute="tokens_lost", reverse=true) %}
   <details id="miss-{{ loop.index }}">
-    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} {{ badge(miss.provenance) }}</summary>
-    <p>{{ miss.tokens_lost }} reusable tokens lost · {{ miss.cached_tokens }} cached of
+    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} ·
+      {{ "{:,}".format(miss.tokens_lost) }} tokens lost {{ badge(miss.provenance) }}</summary>
+    <p>{{ "{:,}".format(miss.tokens_lost) }} reusable tokens lost · {{ miss.cached_tokens }} cached of
       {{ miss.reusable_prefix_tokens }} reusable prefix tokens.</p>
     {% if miss.divergence is not none %}{% set divergence = miss.divergence %}
     <p>Reference request <code>{{ divergence.reference_request_id }}</code></p>

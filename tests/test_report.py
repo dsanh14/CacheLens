@@ -188,3 +188,16 @@ def test_report_states_when_no_miss_evidence_is_available(payload):
     payload["misses"] = []
     doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
     assert "No miss evidence was recorded" in doc.block("evidence")
+
+
+def test_report_orders_misses_by_tokens_lost(payload):
+    # Costliest misses come first, ties keep file order, and each summary shows tokens lost.
+    base = payload["misses"][1]
+    payload["misses"] = [
+        {**base, "request_id": rid, "tokens_lost": lost}
+        for rid, lost in [("a", 64), ("b", 1200), ("c", 64), ("d", 300)]
+    ]
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    order = [doc.block(f"miss-{i}").split()[0] for i in range(1, 5)]
+    assert order == ["b", "d", "a", "c"]
+    assert "1,200 tokens lost" in doc.block("miss-1")

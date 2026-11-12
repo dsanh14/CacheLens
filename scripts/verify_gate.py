@@ -13,6 +13,7 @@ IMAGE = (
 )
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
+BLOCK_SIZE = 32
 URL = "http://127.0.0.1:8000"
 TTFT = "vllm:time_to_first_token_seconds"
 
@@ -69,7 +70,7 @@ def complete(prompt: list[int]) -> tuple[float, str, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("gate-artifacts/gate-result.json"))
-    parser.add_argument("--block-size", type=int, default=32)
+    parser.add_argument("--block-size", type=int, default=BLOCK_SIZE)
     args = parser.parse_args()
     if args.block_size < 2:
         parser.error("--block-size must be at least 2")

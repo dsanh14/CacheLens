@@ -57,7 +57,7 @@ Use the Docker command and readiness loop in
 [the workflow](../../.github/workflows/verify-gate.yml), then run:
 
 ```sh
-python3 -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
+uv run python -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
 ```
 
 The `vllm-cpu-gate` workflow artifact retains the JSON result, raw metrics,
@@ -116,6 +116,9 @@ After the gate, the same job replays `tests/fixtures/replay-trace.jsonl` through
 Contract-2 result plus every trial's raw rows and the counter names/unit. Each
 trial runs `docker restart` and waits for `/health`, warms up with a prompt
 shorter than one block, then replays the rendered token ids in order. The two
-requests share 37 rendered tokens, so the second should reuse 32 in every trial.
+requests share 37 rendered tokens, so the second should reuse 32 in every trial;
+the step fails unless every trial caches the same tokens and the second request
+reuses at least one block. The tokenizer revision is not yet pinned
+([request](../requests/renderer-revision.md)).
 The job limit rises from 25 to 45 minutes to cover the restarts; the gate's
 own pass criteria are unchanged.

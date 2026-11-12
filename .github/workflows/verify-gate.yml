@@ -8,7 +8,6 @@ on:
       - scripts/verify_gate.py
       - scripts/vllm_replay.py
       - tests/test_verify_gate.py
-      - tests/test_vllm.py
       - tests/fixtures/replay-trace.jsonl
       - .github/workflows/verify-gate.yml
 
@@ -55,9 +54,7 @@ jobs:
       - name: Measure prefix cache and TTFT
         run: uv run --no-sync python -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
       - name: Replay fixture trace
-        run: >-
-          uv run --no-sync python -m scripts.vllm_replay tests/fixtures/replay-trace.jsonl
-          --trials 2 --output gate-artifacts/replay-result.json
+        run: uv run --no-sync python -m scripts.vllm_replay tests/fixtures/replay-trace.jsonl --trials 2
       - name: Collect diagnostics
         if: always()
         run: docker logs cachelens-gate > gate-artifacts/server.log 2>&1 || true

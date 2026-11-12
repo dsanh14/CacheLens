@@ -7,6 +7,7 @@ import pytest
 from cachelens.records import read_jsonl
 from cachelens.replay import replay
 from cachelens.vllm import VllmEngine
+from scripts.vllm_replay import reproducible
 
 TRACE = Path(__file__).parent / "fixtures" / "replay-trace.jsonl"
 BLOCK = 16
@@ -102,3 +103,12 @@ def test_counter_reset_is_an_error(renderer):
     records = read_jsonl(TRACE)[:1]
     with pytest.raises(ValueError, match="cached_tokens"):
         replay(records, engine(renderer, urlopen, lambda: None), "original", trials=1)
+
+
+@pytest.mark.parametrize(
+    ("cached", "ok"),
+    [([[0, 32], [0, 32]], True), ([[0, 32], [0, 0]], False), ([[0, 0], [0, 0]], False)],
+)
+def test_replay_step_requires_reproducible_reuse(cached, ok):
+    trials = [{"requests": [{"cached_tokens": c} for c in trial]} for trial in cached]
+    assert reproducible(trials) is ok

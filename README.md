@@ -144,6 +144,8 @@ On macOS, `uv sync` can mark the venv's `.pth` files hidden. Python then skips t
 
 ## Contributing
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks and ownership. In short:
+
 - One branch and PR per Linear issue. Name the branch after the issue, e.g. `CAC-14-feat-render`.
 - Use conventional commits, each ending with a `Linear: CAC-<id>` footer.
 - Write the failing tests first, from the issue's acceptance criteria.

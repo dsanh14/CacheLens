@@ -108,3 +108,14 @@ shared CPU runner. Metrics polling, model/image pins, expected cache deltas,
 error classification and the 25-minute CI limit remain as specified above.
 This budget increase does not establish the cause of the worker stall or stable
 latency; another timeout must still be reported as an error.
+
+## Replay step (CAC-31)
+
+After the gate, the same job replays `tests/fixtures/replay-trace.jsonl` through
+`cachelens.vllm.VllmEngine` for two trials and uploads `replay-result.json`: the
+Contract-2 result plus every trial's raw rows and the counter names/unit. Each
+trial runs `docker restart` and waits for `/health`, warms up with a prompt
+shorter than one block, then replays the rendered token ids in order. The two
+requests share 37 rendered tokens, so the second should reuse 32 in every trial.
+The job limit rises from 25 to 45 minutes to cover the restarts; the gate's
+own pass criteria are unchanged.

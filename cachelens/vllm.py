@@ -18,7 +18,6 @@ from cachelens.replay import EngineInfo, MetricsDelta, ReplayRequestResult, Repl
 
 QUERIES = "vllm:prefix_cache_queries"
 HITS = "vllm:prefix_cache_hits"
-COUNTERS = {"prefix_cache_queries": QUERIES, "prefix_cache_hits": HITS, "unit": "tokens"}
 
 
 def parse_metrics(text: str) -> dict[str, float]:
@@ -79,11 +78,13 @@ class VllmEngine:
         block_size: int,
         restart: Callable[[], None],
         url: str = "http://127.0.0.1:8000",
-        max_tokens: int = 32,
         urlopen: Callable = urllib.request.urlopen,
     ) -> None:
-        self.renderer, self.model, self.restart = renderer, model, restart
-        self.url, self.max_tokens, self.urlopen = url, max_tokens, urlopen
+        self.renderer = renderer
+        self.model = model
+        self.restart = restart
+        self.url = url
+        self.urlopen = urlopen
         self.engine_info = EngineInfo(
             tokenizer_id=renderer.tokenizer_id,
             revision=revision,
@@ -97,7 +98,8 @@ class VllmEngine:
     ) -> ReplayResult:
         prompts = [(r.request_id, self.renderer.render(r).token_ids) for r in requests]
         runs = [self._trial(prompts) for _ in range(trials)]
-        self.evidence.append({"variant": variant, "counters": COUNTERS, "trials": runs})
+        counters = {"prefix_cache_queries": QUERIES, "prefix_cache_hits": HITS, "unit": "tokens"}
+        self.evidence.append({"variant": variant, "counters": counters, "trials": runs})
         rows = []
         for samples in zip(*(run["requests"] for run in runs), strict=True):
             ttfts = tuple(s["ttft_s"] for s in samples)
@@ -149,7 +151,7 @@ class VllmEngine:
             "model": self.model,
             "prompt": list(prompt),
             "temperature": 0,
-            "max_tokens": self.max_tokens,
+            "max_tokens": 32,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -167,9 +169,8 @@ class VllmEngine:
             values = parse_metrics(response.read().decode())
         return {name: metric(values, name) for name in (QUERIES, HITS)}
 
-    def _wait_metrics(self, queries: float, timeout: float = 30) -> dict[str, float]:
-        """Poll until the engine has published at least ``queries`` prefix-cache query tokens."""
-        deadline = time.monotonic() + timeout
+    def _wait_metrics(self, queries: float) -> dict[str, float]:
+        deadline = time.monotonic() + 30
         while (values := self._metrics())[QUERIES] < queries:
             if time.monotonic() > deadline:
                 raise TimeoutError("engine did not publish request metrics before deadline")

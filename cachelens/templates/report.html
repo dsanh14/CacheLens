@@ -130,9 +130,9 @@ dd { margin: 0 0 12px; }
   {% for miss in result.misses|sort(attribute="tokens_lost", reverse=true) %}
   <details id="miss-{{ loop.index }}">
     <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} ·
-      {{ "{:,}".format(miss.tokens_lost) }} tokens lost {{ badge(miss.provenance) }}</summary>
-    <p>{{ "{:,}".format(miss.tokens_lost) }} reusable tokens lost · {{ miss.cached_tokens }} cached of
-      {{ miss.reusable_prefix_tokens }} reusable prefix tokens.</p>
+      {{ miss.tokens_lost|thousands }} tokens lost {{ badge(miss.provenance) }}</summary>
+    <p>{{ miss.tokens_lost|thousands }} reusable tokens lost · {{ miss.cached_tokens|thousands }} cached of
+      {{ miss.reusable_prefix_tokens|thousands }} reusable prefix tokens.</p>
     {% if miss.divergence is not none %}{% set divergence = miss.divergence %}
     <p>Reference request <code>{{ divergence.reference_request_id }}</code></p>
     <div class="facts"><span>Token offset {{ divergence.token_index }}</span>

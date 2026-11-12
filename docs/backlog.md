@@ -236,7 +236,7 @@
 
 ### CAC-36 · PyPI release via trusted publishing
 - **Owner:** Marc (proposed) · **Cycle:** C6 · **Estimate:** 2 · **Labels:** `chore`, `infra`
-- **Acceptance:** `pip install cachelens` works from a tagged release.
+- **Acceptance:** `pip install cachelens-cli` works from a tagged release (`cachelens` is taken on PyPI; see [release](specs/release.md)).
 
 ### CAC-37 · Hosted sample report on GitHub Pages
 - **Owner:** Marc (proposed) · **Cycle:** C6 · **Estimate:** 1 · **Labels:** `chore`, `infra`

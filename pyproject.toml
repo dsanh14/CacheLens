@@ -1,5 +1,5 @@
 [project]
-name = "cachelens"
+name = "cachelens-cli"
 version = "0.0.1"
 description = "Find where LLM prompt prefixes stop being reusable by a prefix cache, explain why, and recommend a cache-friendlier structure."
 readme = "README.md"

@@ -92,8 +92,11 @@ def test_each_trial_restarts_warms_up_and_replays_in_order(renderer):
     assert cached == [[0, second.cached_tokens]] * 2
 
 
-def test_counter_reset_is_an_error(renderer):
-    readings = iter([(0, 40), (BLOCK // 2, 40), (10_000, 0)])  # hits drop mid-trial
+@pytest.mark.parametrize("trials", [1, 2])
+def test_counter_reset_is_an_error(renderer, trials):
+    clean = [(0, 0), (BLOCK // 2, 0), (10_000, 100)]
+    reset = [(0, 40), (BLOCK // 2, 40), (10_000, 0)]  # hits drop mid-trial
+    readings = iter(clean * (trials - 1) + reset)
 
     def urlopen(request, timeout):
         if isinstance(request, str):
@@ -101,8 +104,8 @@ def test_counter_reset_is_an_error(renderer):
         return sse(len(json.loads(request.data)["prompt"]))
 
     records = read_jsonl(TRACE)[:1]
-    with pytest.raises(ValueError, match="cached_tokens"):
-        replay(records, engine(renderer, urlopen, lambda: None), "original", trials=1)
+    with pytest.raises(ValueError, match="counters decreased"):
+        replay(records, engine(renderer, urlopen, lambda: None), "original", trials=trials)
 
 
 @pytest.mark.parametrize(

@@ -130,6 +130,8 @@ class VllmEngine:
         for request_id, prompt in prompts:
             ttft, text, tokens = self._complete(prompt)
             after = self._wait_metrics(before[QUERIES] + tokens)
+            if after[HITS] < before[HITS]:
+                raise ValueError("prefix-cache counters decreased mid-trial (engine reset?)")
             rows.append(
                 {
                     "request_id": request_id,

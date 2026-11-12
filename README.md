@@ -8,6 +8,18 @@ It's a conventional developer tool, not an LLM product: it makes no model calls 
 
 > **Status:** in development. This is the CS146S (Stanford, Autumn 2026) final project by Diego Sanchez and Marc Bernardino. The alpha (Observe + Diagnose on synthetic and real logs) is due Nov 5, 2026. See [`docs/backlog.md`](docs/backlog.md) for the plan.
 
+## Quickstart
+
+CacheLens isn't on PyPI yet; it will be published as `cachelens-cli`. Until then, install it from GitHub, analyze a request log, and render the report:
+
+```sh
+uv tool install git+https://github.com/dsanh14/CacheLens
+cachelens analyze requests.jsonl -o result.json
+cachelens report result.json -o report.html
+```
+
+`requests.jsonl` is your request log, one [Contract 1](docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. With pipx, install with `pipx install git+https://github.com/dsanh14/CacheLens` instead. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
+
 ## How it works
 
 1. **Ingest:** read request logs as normalized `RequestRecord`s (Contract 1).

@@ -52,3 +52,29 @@ existing one-approval PR rule and other safeguards, and add required checks
 for `main` include both the approval and those checks. The current contributor
 has `WRITE`/push access, with no admin/maintain role, so this settings change
 remains outstanding; successful CI alone does not complete CAC-8.
+
+## Reuse check action (CAC-35)
+
+`action.yml` at the repository root is a composite action that fails a job when
+a request log's projected cached-token share is below a threshold. It installs
+CacheLens from the action's own checkout with uv (locked, no dev group), so it
+does not depend on a PyPI release, runs `cachelens analyze` on the log, and
+gates with `python -m cachelens.reuse_gate`. The projected share is
+`overall_after` when a recommendation applies, else `overall`; the summary says
+which and prints its provenance label (`simulated`). The summary goes to the
+job summary (`$GITHUB_STEP_SUMMARY`), so no PR-comment token is needed.
+
+```yaml
+- uses: dsanh14/CacheLens@<full commit SHA>
+  with:
+    trace: logs/requests.jsonl # Contract-1 JSONL
+    threshold: "0.6" # minimum projected share, 0 to 1
+    tokenizer: Qwen/Qwen2.5-0.5B-Instruct # default; must match the serving model
+    block-size: "16" # default; the serving engine's block size
+```
+
+The `Reuse check` workflow runs the action on every pull request against
+`tests/fixtures/action-trace.jsonl` (`cachelens synth -n 12 -t 2 --seed 0
+--min-words 20 --max-words 30`) with the local tiny tokenizer and
+`HF_HUB_OFFLINE=1`, so it downloads no model files. To block merges on it, add
+its `reuse-check` job to the required checks for `main`.

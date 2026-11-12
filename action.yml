@@ -13,6 +13,9 @@ inputs:
   block-size:
     description: Prefix-cache block size of the serving engine.
     default: "16"
+  capacity-blocks:
+    description: Simulated cache capacity in blocks; default unbounded.
+    default: ""
 runs:
   using: composite
   steps:
@@ -29,7 +32,9 @@ runs:
         THRESHOLD: ${{ inputs.threshold }}
         TOKENIZER: ${{ inputs.tokenizer }}
         BLOCK_SIZE: ${{ inputs.block-size }}
+        CAPACITY_BLOCKS: ${{ inputs.capacity-blocks }}
       run: |
         result="$RUNNER_TEMP/cachelens-result.json"
-        uv run cachelens analyze "$TRACE" -o "$result" --tokenizer "$TOKENIZER" --block-size "$BLOCK_SIZE"
+        uv run cachelens analyze "$TRACE" -o "$result" --tokenizer "$TOKENIZER" --block-size "$BLOCK_SIZE" \
+          ${CAPACITY_BLOCKS:+--capacity-blocks "$CAPACITY_BLOCKS"}
         uv run python -m cachelens.reuse_gate "$result" --threshold "$THRESHOLD" | tee -a "$GITHUB_STEP_SUMMARY"

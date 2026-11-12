@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("result", type=Path, help="AnalysisResult JSON from `cachelens analyze`.")
     parser.add_argument("--threshold", type=float, required=True, help="Minimum share, 0 to 1.")
     args = parser.parse_args(argv)
+    if not 0 <= args.threshold <= 1:
+        parser.error("--threshold must be between 0 and 1")
     res = AnalysisResult.model_validate_json(args.result.read_text())
     passed, summary = check(res, args.threshold)
     print(summary, end="")

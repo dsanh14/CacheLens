@@ -31,3 +31,10 @@ def test_main_exit_code_follows_the_check(capsys):
     assert main([str(EXAMPLE), "--threshold", "0.4"]) == 0
     assert "passed" in capsys.readouterr().out
     assert main([str(EXAMPLE), "--threshold", "0.5"]) == 1
+
+
+@pytest.mark.parametrize("threshold", ["-0.1", "1.1"])
+def test_main_rejects_threshold_outside_unit_interval(threshold):
+    with pytest.raises(SystemExit) as exc:
+        main([str(EXAMPLE), "--threshold", threshold])
+    assert exc.value.code == 2

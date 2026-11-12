@@ -71,6 +71,7 @@ job summary (`$GITHUB_STEP_SUMMARY`), so no PR-comment token is needed.
     threshold: "0.6" # minimum projected share, 0 to 1
     tokenizer: Qwen/Qwen2.5-0.5B-Instruct # default; must match the serving model
     block-size: "16" # default; the serving engine's block size
+    capacity-blocks: "4096" # optional; default unbounded, which can overstate reuse if the server evicts
 ```
 
 The `Reuse check` workflow runs the action on every pull request against

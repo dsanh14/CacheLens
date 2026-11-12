@@ -87,6 +87,7 @@ def test_report_groups_token_count_digits(payload):
     assert "940,512 of 1,916,001 prompt tokens" in doc.block("overview")
     assert "940,512 / 1,916,001 tokens" in doc.block("template-1")
     assert "12,345 tokens" in doc.block("template-1")
+    assert "940,512 / 1,916,001 prompt tokens" in doc.block("projection-before")
 
 
 @pytest.mark.parametrize("provenance", ["measured", "estimated"])

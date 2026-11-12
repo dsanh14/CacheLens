@@ -131,10 +131,10 @@ dd { margin: 0 0 12px; }
   <h2>Projected cache reuse</h2>
   {% if result.overall_after is not none %}
   <p id="projection-before">Before: <strong>{{ percent(result.overall.cached_token_share) }}</strong> cached-token share
-    ({{ result.overall.cached_tokens }} / {{ result.overall.prompt_tokens }} prompt tokens)
+    ({{ result.overall.cached_tokens|thousands }} / {{ result.overall.prompt_tokens|thousands }} prompt tokens)
     {{ badge(result.overall.provenance) }}</p>
   <p id="projection-after">After: <strong>{{ percent(result.overall_after.cached_token_share) }}</strong> cached-token share
-    ({{ result.overall_after.cached_tokens }} / {{ result.overall_after.prompt_tokens }} prompt tokens)
+    ({{ result.overall_after.cached_tokens|thousands }} / {{ result.overall_after.prompt_tokens|thousands }} prompt tokens)
     {{ badge(result.overall_after.provenance) }}</p>
   <p class="muted">After values come from re-simulated request copies. Behavior agreement is not established by this projection.</p>
   {% else %}<p class="empty">No overall re-simulation was recorded.</p>{% endif %}
@@ -145,11 +145,11 @@ dd { margin: 0 0 12px; }
   <article id="recommendation-{{ loop.index }}">
     <h3>{{ recommendation.template_id }}</h3>
     <p>Before: <strong>{{ percent(recommendation.before.cached_token_share) }}</strong> cached-token share
-      ({{ recommendation.before.cached_tokens }} / {{ recommendation.before.prompt_tokens }} tokens)
+      ({{ recommendation.before.cached_tokens|thousands }} / {{ recommendation.before.prompt_tokens|thousands }} tokens)
       {{ badge(recommendation.before.provenance) }}</p>
     {% if recommendation.after is not none %}
     <p>After: <strong>{{ percent(recommendation.after.cached_token_share) }}</strong> cached-token share
-      ({{ recommendation.after.cached_tokens }} / {{ recommendation.after.prompt_tokens }} tokens)
+      ({{ recommendation.after.cached_tokens|thousands }} / {{ recommendation.after.prompt_tokens|thousands }} tokens)
       {{ badge(recommendation.after.provenance) }}</p>
     {% else %}<p class="muted">No steps were applied in simulation; after statistics are unavailable.</p>{% endif %}
     <ol>{% for step in recommendation.steps %}

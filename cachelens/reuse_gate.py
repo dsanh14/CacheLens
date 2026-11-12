@@ -1,4 +1,4 @@
-"""Fail a CI job when the projected cached-token share is below a threshold (CAC-35)."""
+"""Fail a CI job when the projected cached-token share is below a threshold."""
 
 import argparse
 import sys
@@ -9,11 +9,12 @@ from cachelens.result import AnalysisResult
 
 def check(res: AnalysisResult, threshold: float) -> tuple[bool, str]:
     """Compare the projected share with ``threshold``; return (passed, markdown summary)."""
-    current = res.overall.cached_token_share
-    if res.overall_after is None:
-        stats, basis = res.overall, "current prompts"
-    else:
-        stats, basis = res.overall_after, f"after recommendations; current {current:.1%}"
+    stats = res.overall_after or res.overall
+    basis = (
+        "current prompts"
+        if res.overall_after is None
+        else f"after recommendations; current {res.overall.cached_token_share:.1%}"
+    )
     passed = stats.cached_token_share >= threshold
     summary = (
         f"### CacheLens reuse check {'passed' if passed else 'failed'}\n\n"

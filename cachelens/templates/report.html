@@ -92,7 +92,7 @@ dd { margin: 0 0 12px; }
   <div class="metrics">
     <div class="metric"><span>Cached-token share</span>
       <strong>{{ percent(result.overall.cached_token_share) }}</strong>
-      <small>{{ result.overall.cached_tokens }} of {{ result.overall.prompt_tokens }} prompt tokens</small></div>
+      <small>{{ result.overall.cached_tokens|thousands }} of {{ result.overall.prompt_tokens|thousands }} prompt tokens</small></div>
     <div class="metric"><span>Request hit rate</span>
       <strong>{{ percent(result.overall.hit_rate) }}</strong>
       <small>{{ result.overall.hit_count }} of {{ result.overall.request_count }} requests</small></div>
@@ -117,9 +117,9 @@ dd { margin: 0 0 12px; }
         <td>{{ template.stats.request_count }}</td><td>{{ percent(template.stats.hit_rate) }}</td>
         <td>{{ percent(template.stats.cached_token_share) }}
           <div class="bar" aria-hidden="true"><i style="width:{{ template.stats.cached_token_share * 100 }}%"></i></div>
-          <small>{{ template.stats.cached_tokens }} / {{ template.stats.prompt_tokens }} tokens</small></td>
+          <small>{{ template.stats.cached_tokens|thousands }} / {{ template.stats.prompt_tokens|thousands }} tokens</small></td>
         <td>{% for cause in template.top_causes %}
-          <div>{{ cause.label }} · {{ cause.tokens_lost }} tokens · misses: {{ cause.miss_count }}
+          <div>{{ cause.label }} · {{ cause.tokens_lost|thousands }} tokens · misses: {{ cause.miss_count }}
             {{ badge(cause.provenance) }}</div>
           {% else %}No miss causes recorded.{% endfor %}</td>
       </tr>{% endfor %}
@@ -182,12 +182,13 @@ dd { margin: 0 0 12px; }
 {% endif %}
 <section class="panel" id="evidence">
   <h2>Miss evidence</h2>
-  <p class="muted">Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
-  {% for miss in result.misses %}
+  <p class="muted">Sorted by tokens lost, highest first. Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
+  {% for miss in result.misses|sort(attribute="tokens_lost", reverse=true) %}
   <details id="miss-{{ loop.index }}">
-    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} {{ badge(miss.provenance) }}</summary>
-    <p>{{ miss.tokens_lost }} reusable tokens lost · {{ miss.cached_tokens }} cached of
-      {{ miss.reusable_prefix_tokens }} reusable prefix tokens.</p>
+    <summary>{{ miss.request_id }} · {{ miss.template_id }} · {{ miss.cause.label }} ·
+      {{ miss.tokens_lost|thousands }} tokens lost {{ badge(miss.provenance) }}</summary>
+    <p>{{ miss.tokens_lost|thousands }} reusable tokens lost · {{ miss.cached_tokens|thousands }} cached of
+      {{ miss.reusable_prefix_tokens|thousands }} reusable prefix tokens.</p>
     {% if miss.divergence is not none %}{% set divergence = miss.divergence %}
     <p>Reference request <code>{{ divergence.reference_request_id }}</code></p>
     <div class="facts"><span>Token offset {{ divergence.token_index }}</span>

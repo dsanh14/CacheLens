@@ -9,6 +9,7 @@ _ENV = Environment(
     autoescape=True,
     undefined=StrictUndefined,
 )
+_ENV.filters["thousands"] = "{:,}".format
 
 
 def render_report(result: AnalysisResult) -> str:

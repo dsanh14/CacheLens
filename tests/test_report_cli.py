@@ -44,9 +44,72 @@ def test_report_refuses_existing_outputs_and_input_aliases(analysis_file, tmp_pa
     source_before, output_before = analysis_file.read_bytes(), output.read_bytes()
     result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output)])
     assert result.exit_code != 0
-    assert "exist" in result.output.lower()
+    message = " ".join(result.output.replace("│", " ").split())
+    assert "'--output': output.html already exists; pass --force to replace it" in message or (
+        kind == "same" and "analysis.json already exists; pass --force" in message
+    )
     assert analysis_file.read_bytes() == source_before
     assert output.read_bytes() == output_before
+
+
+@pytest.mark.parametrize("kind", ["same", "symlink", "hardlink"])
+def test_report_force_still_refuses_input_aliases(analysis_file, tmp_path, kind):
+    # --force replaces old reports, never the analysis it is reading.
+    output = tmp_path / "output.html"
+    if kind == "same":
+        output = analysis_file
+    elif kind == "symlink":
+        output.symlink_to(analysis_file)
+    else:
+        os.link(analysis_file, output)
+    before = analysis_file.read_bytes()
+    result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
+    assert result.exit_code == 2
+    assert "input analysis" in result.output
+    assert analysis_file.read_bytes() == before
+
+
+def test_report_force_replaces_an_existing_report(analysis_file, tmp_path):
+    # Re-running with --force regenerates the report in place.
+    output = tmp_path / "report.html"
+    output.write_text("old report")
+    result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
+    assert result.exit_code == 0, result.output
+    assert "Prefix reuse report" in output.read_text()
+    assert {p.name for p in tmp_path.iterdir()} == {"analysis.json", "report.html"}
+
+
+def test_report_force_keeps_previous_report_on_write_failure(analysis_file, tmp_path, monkeypatch):
+    # A failed forced write leaves the previous report intact and no temp file behind.
+    output = tmp_path / "report.html"
+    output.write_text("old report")
+    original_open = Path.open
+
+    class FailedWrite:
+        def __init__(self, path):
+            self.stream = original_open(path, "wb")
+
+        def __enter__(self):
+            return self
+
+        def write(self, data):
+            self.stream.write(data[:20])
+            raise OSError("test disk full")
+
+        def __exit__(self, *args):
+            self.stream.close()
+
+    def open_file(path, mode="r", *args, **kwargs):
+        if path.parent == tmp_path and "w" in mode:
+            return FailedWrite(path)
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_file)
+    result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
+    assert result.exit_code == 2
+    assert "test disk full" in result.output
+    assert output.read_text() == "old report"
+    assert {p.name for p in tmp_path.iterdir()} == {"analysis.json", "report.html"}
 
 
 @pytest.mark.parametrize("content", ["{broken", '{"metadata":{"schema_version":"999"}}'])

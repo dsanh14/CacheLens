@@ -21,12 +21,10 @@ uv run pytest --cov
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Tests never use the network or call a model. Rendering tests use the local tokenizer in `tests/fixtures/`.
-
 ## Branches and PRs
 
 - One branch and PR per Linear issue, named after it (e.g. `CAC-14-feat-render`), kept under about 400 changed lines.
-- Conventional commits that mention the CAC ID.
+- Conventional commits, each ending with a `Linear: CAC-<id>` footer.
 - Write the failing tests first, from the issue's acceptance criteria in [`docs/backlog.md`](docs/backlog.md) and [`docs/specs/`](docs/specs/).
 - Fill in the [PR template](.github/pull_request_template.md), including the coverage delta.
 - The teammate who didn't write the PR approves it. Don't merge your own, and reply to Greptile comments instead of dismissing them.
@@ -38,7 +36,7 @@ The two halves meet at three contracts: [1 `RequestRecord`](docs/specs/contract-
 
 ## Ownership
 
-Diego owns the analysis core; Marc owns ingestion, replay, the HTML report, CI and release. [`docs/ROLES.md`](docs/ROLES.md) is the source of truth. Don't edit modules the other person owns. Write a request in `docs/requests/<short-name>.md` (what, why, proposed interface) instead.
+Diego owns the analysis core; Marc owns ingestion, replay, the HTML report, CI and release. Don't edit modules the other person owns. Write a request in `docs/requests/<short-name>.md` (what, why, proposed interface) instead.
 
 ## Course evidence
 

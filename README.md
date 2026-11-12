@@ -18,7 +18,7 @@ cachelens analyze requests.jsonl -o result.json
 cachelens report result.json -o report.html
 ```
 
-`requests.jsonl` is your request log, one [Contract 1](docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. With pipx, install with `pipx install git+https://github.com/dsanh14/CacheLens` instead. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
+`requests.jsonl` is your request log, one [Contract 1](docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
 
 ## How it works
 

@@ -44,6 +44,8 @@ uv run cachelens analyze trace.jsonl -o result.json
 
 `synth` writes a fake app's request log plus a `trace.labels.jsonl` sidecar recording which fault was injected into each template. `analyze` writes the full `AnalysisResult` to `result.json` and prints a per-template summary:
 
+If you have the Jinja template that renders one of the logged messages, add `--template prompt.j2 --template-out prompt.recommended.j2`: the plan's moves are mapped onto the template and a reordered copy is proposed, with the diff printed. The input template is never modified, and when a step can't be mapped the reason is printed and the plan stands. Only literal text and `{{ variable }}` nodes are supported; see [`docs/specs/template-diff.md`](docs/specs/template-diff.md).
+
 ```text
 Prefix reuse (simulated, vLLM rules)
 template  requests  hit rate  cached-token share

@@ -27,7 +27,7 @@ uv run ruff check . && uv run ruff format --check .
 - Conventional commits, each ending with a `Linear: CAC-<id>` footer.
 - Write the failing tests first, from the issue's acceptance criteria in [`docs/backlog.md`](docs/backlog.md) and [`docs/specs/`](docs/specs/).
 - Fill in the [PR template](.github/pull_request_template.md), including the coverage delta.
-- The teammate who didn't write the PR approves it. Don't merge your own, and reply to Greptile comments instead of dismissing them.
+- The teammate who didn't write the PR approves it. Don't merge your own, and reply to Greptile and Devin comments instead of dismissing them.
 - Ask before adding a dependency.
 
 ## Contracts

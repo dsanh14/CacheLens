@@ -26,3 +26,18 @@ The [layout mock](../design/report-mock.html) and its
 [browser capture](../design/report-mock.png) were retained before implementation.
 It uses illustrative committed-fixture values. It was prepared locally because
 Claude Design/v0 tools were unavailable; no external design-tool use is claimed.
+
+## Miss evidence (CAC-25)
+
+Every saved miss has a collapsible detail with its own provenance and request/
+template ID, cached/reusable/lost tokens, classifier rule/explanation/facts and
+recorded evidence excerpts. Reference request and token/character offsets are
+shown when available; null divergence is explicitly unavailable. Positions are
+zero-based offsets in that request's rendered prompt, not its raw messages.
+Span ranges are half-open [start,end), and retain the span's own request ID.
+No full prompt is reconstructed from an excerpt. Empty evidence is disclosed.
+
+Print styles expose collapsed detail content in browsers supporting
+[`::details-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::details-content).
+Verified with Chrome156 PDF output. Expand details before printing in older
+browsers that do not support this selector.

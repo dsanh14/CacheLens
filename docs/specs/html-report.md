@@ -15,8 +15,9 @@ or published pricing.
 Input JSON is validated before creating output. Output must be a new file:
 existing reports, input aliases (including symlinks/hardlinks), and bundled
 resources are protected by exclusive creation. `--force` replaces an existing
-report via a sibling temp file, so a failed write keeps the previous report; it
-still refuses input aliases. `-o -` is a file named `-`, not stdout. Expected
+report via a fresh private sibling file and keeps its permissions, so a failed
+write keeps the previous report; it still refuses input aliases. `-o -` is a
+file named `-`, not stdout. Expected
 validation and I/O errors exit nonzero; a newly created partial output is
 removed on write failure. Integer token counts use thousands separators.
 All input text is autoescaped, including identifiers and template-like text.

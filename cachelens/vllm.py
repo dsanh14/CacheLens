@@ -96,6 +96,8 @@ class VllmEngine:
     def replay(
         self, requests: Sequence[RequestRecord], *, variant: Variant, trials: int
     ) -> ReplayResult:
+        """Per-request values come from the first trial; every trial is kept in
+        ``evidence``, so callers that need run-to-run agreement must check it there."""
         prompts = [(r.request_id, self.renderer.render(r).token_ids) for r in requests]
         runs = [self._trial(prompts) for _ in range(trials)]
         counters = {"prefix_cache_queries": QUERIES, "prefix_cache_hits": HITS, "unit": "tokens"}

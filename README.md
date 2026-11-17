@@ -69,7 +69,7 @@ Options for `analyze`:
 
 The first run downloads the tokenizer (not the model) from Hugging Face. After that it's cached, and `HF_HUB_OFFLINE=1` works.
 
-To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md). The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
+To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md), or convert a log of raw chat-completions request bodies (one per line) with `uv run cachelens ingest raw.jsonl -o trace.jsonl`. The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
 
 ### Real logs
 

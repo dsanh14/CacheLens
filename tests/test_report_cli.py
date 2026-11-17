@@ -83,33 +83,30 @@ def test_report_force_keeps_previous_report_on_write_failure(analysis_file, tmp_
     # A failed forced write leaves the previous report intact and no temp file behind.
     output = tmp_path / "report.html"
     output.write_text("old report")
-    original_open = Path.open
 
-    class FailedWrite:
-        def __init__(self, path):
-            self.stream = original_open(path, "wb")
+    def failed_replace(*args):
+        raise OSError("test disk full")
 
-        def __enter__(self):
-            return self
-
-        def write(self, data):
-            self.stream.write(data[:20])
-            raise OSError("test disk full")
-
-        def __exit__(self, *args):
-            self.stream.close()
-
-    def open_file(path, mode="r", *args, **kwargs):
-        if path.parent == tmp_path and "w" in mode:
-            return FailedWrite(path)
-        return original_open(path, mode, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "open", open_file)
+    monkeypatch.setattr(os, "replace", failed_replace)
     result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
     assert result.exit_code == 2
     assert "test disk full" in result.output
     assert output.read_text() == "old report"
     assert {p.name for p in tmp_path.iterdir()} == {"analysis.json", "report.html"}
+
+
+def test_report_force_keeps_permissions_and_ignores_planted_staging_links(analysis_file, tmp_path):
+    # The staging file is fresh and private, so a link at the old fixed path is never written.
+    output = tmp_path / "report.html"
+    output.write_text("old report")
+    output.chmod(0o600)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me")
+    (tmp_path / ".report.html.tmp").symlink_to(victim)
+    result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
+    assert result.exit_code == 0, result.output
+    assert output.stat().st_mode & 0o777 == 0o600
+    assert victim.read_text() == "keep me"
 
 
 @pytest.mark.parametrize("content", ["{broken", '{"metadata":{"schema_version":"999"}}'])

@@ -1,6 +1,8 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
 import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
@@ -64,8 +66,9 @@ def report(
     """Render saved analysis as an offline HTML report; existing files are protected."""
     from cachelens.report import render_report
 
-    # --force writes a sibling temp file and swaps it in, so a failed write keeps the old report.
-    target = output.with_name(f".{output.name}.tmp") if force else output
+    # --force stages a fresh private sibling file and swaps it in, so a failed write keeps the
+    # old report.
+    target = output
     created = False
     try:
         data = result.AnalysisResult.model_validate_json(analysis.read_text(encoding="utf-8"))
@@ -74,10 +77,17 @@ def report(
             raise typer.BadParameter(
                 f"{output} is the input analysis file", param_hint="'--output'"
             )
-        with target.open("wb" if force else "xb") as destination:
+        if force:
+            fd, name = tempfile.mkstemp(dir=output.parent, prefix=f".{output.name}.")
+            target, destination = Path(name), os.fdopen(fd, "wb")
+        else:
+            destination = output.open("xb")
+        with destination:
             created = True
             destination.write(content)
         if force:
+            if output.exists():
+                shutil.copymode(output, target)
             os.replace(target, output)
     except FileExistsError:
         raise typer.BadParameter(

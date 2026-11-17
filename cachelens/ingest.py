@@ -3,7 +3,8 @@
 Each line is one request body as sent, optionally with ``request_id``, ``timestamp``
 and ``provider``; every other key is kept, in order, as ``params``. Record order,
 message and tool order, JSON key order and whitespace inside string values are
-preserved; formatting between JSON tokens is not.
+preserved; formatting between JSON tokens is not. A body's own top-level ``params``
+key is kept as ``params["params"]``.
 """
 
 from __future__ import annotations

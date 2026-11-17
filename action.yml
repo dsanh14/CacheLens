@@ -1,0 +1,40 @@
+name: CacheLens reuse check
+description: Fail when a request log's simulated cached-token share is below a threshold.
+inputs:
+  trace:
+    description: Contract-1 JSONL request log to analyze.
+    required: true
+  threshold:
+    description: Minimum simulated cached-token share, from 0 to 1.
+    required: true
+  tokenizer:
+    description: HF tokenizer id or path; must match the serving model.
+    default: Qwen/Qwen2.5-0.5B-Instruct
+  block-size:
+    description: Prefix-cache block size of the serving engine.
+    default: "16"
+  capacity-blocks:
+    description: Simulated cache capacity in blocks; default unbounded.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      with:
+        version: "0.13.6"
+        enable-cache: false
+    - shell: bash
+      env:
+        UV_PROJECT: ${{ github.action_path }}
+        UV_LOCKED: "1"
+        UV_NO_DEV: "1"
+        TRACE: ${{ inputs.trace }}
+        THRESHOLD: ${{ inputs.threshold }}
+        TOKENIZER: ${{ inputs.tokenizer }}
+        BLOCK_SIZE: ${{ inputs.block-size }}
+        CAPACITY_BLOCKS: ${{ inputs.capacity-blocks }}
+      run: |
+        result="$RUNNER_TEMP/cachelens-result.json"
+        uv run cachelens analyze "$TRACE" -o "$result" --tokenizer "$TOKENIZER" --block-size "$BLOCK_SIZE" \
+          ${CAPACITY_BLOCKS:+--capacity-blocks "$CAPACITY_BLOCKS"}
+        uv run python -m cachelens.reuse_gate "$result" --threshold "$THRESHOLD" | tee -a "$GITHUB_STEP_SUMMARY"

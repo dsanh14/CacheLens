@@ -1,6 +1,8 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
 import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
@@ -46,6 +48,56 @@ def schema(
         typer.echo(text, nl=False)
     else:
         output.write_text(text)
+
+
+@app.command()
+def report(
+    analysis: Annotated[
+        Path, typer.Argument(help="Saved AnalysisResult JSON.", exists=True, dir_okay=False)
+    ],
+    output: Annotated[
+        Path,
+        typer.Option(
+            "--output", "-o", help="New offline HTML file ('-' is treated as a file name)."
+        ),
+    ],
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing report.")] = False,
+) -> None:
+    """Render saved analysis as an offline HTML report; existing files are protected."""
+    from cachelens.report import render_report
+
+    # --force stages a fresh private sibling file and swaps it in, so a failed write keeps the
+    # old report.
+    target = output
+    created = False
+    try:
+        data = result.AnalysisResult.model_validate_json(analysis.read_text(encoding="utf-8"))
+        content = render_report(data).encode("utf-8")
+        if force and output.exists() and output.samefile(analysis):
+            raise typer.BadParameter(
+                f"{output} is the input analysis file", param_hint="'--output'"
+            )
+        if force:
+            fd, name = tempfile.mkstemp(dir=output.parent, prefix=f".{output.name}.")
+            target, destination = Path(name), os.fdopen(fd, "wb")
+        else:
+            destination = output.open("xb")
+        with destination:
+            created = True
+            destination.write(content)
+        if force:
+            if output.exists():
+                shutil.copymode(output, target)
+            os.replace(target, output)
+    except FileExistsError:
+        raise typer.BadParameter(
+            f"{output.name} already exists; pass --force to replace it", param_hint="'--output'"
+        ) from None
+    except (OSError, ValueError) as exc:
+        if created:
+            target.unlink(missing_ok=True)
+        raise typer.BadParameter(str(exc)) from None
+    typer.echo(f"wrote HTML report to {output}")
 
 
 @app.command()

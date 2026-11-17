@@ -2,4 +2,4 @@
 
 from importlib.metadata import version
 
-__version__ = version("cachelens")
+__version__ = version("cachelens-cli")

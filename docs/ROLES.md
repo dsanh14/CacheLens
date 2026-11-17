@@ -21,7 +21,8 @@ with the needed change, rationale, and proposed interface.
   consumes them. [Format and acceptance](specs/contract-request-record.md).
 - **Contract 2:** Marc's replay receives original/recommended requests and
   returns engine identity, ordered per-request measurements, and metric deltas.
-  The proposed `replay(..., trials=3)` boundary is CAC-11; real serving is CAC-31.
+  The `replay(..., trials=3)` boundary is CAC-11, signed off as Contract 2
+  v0.1.0; real serving is CAC-31.
 - **Contract 3:** Diego produces `AnalysisResult`; Marc's report renders it.
   [Output schema and acceptance](specs/contract-analysis-result.md).
 

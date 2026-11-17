@@ -128,7 +128,7 @@
 
 ### CAC-20 · Log ingestion + normalization (JSONL first)
 - **Owner:** Marc (proposed) · **Cycle:** C2 · **Estimate:** 3 · **Labels:** `feature`, `infra`
-- Lossless parsing that preserves order and whitespace; it should eventually replace the direct Contract-1 loader.
+- Parsing that preserves record, message, tool and JSON key order and whitespace inside strings; it should eventually replace the direct Contract-1 loader.
 - **Acceptance:** fixture logs round-trip into `RequestRecord`s with no reordering.
 
 ### CAC-21 · Static HTML report v0
@@ -236,7 +236,7 @@
 
 ### CAC-36 · PyPI release via trusted publishing
 - **Owner:** Marc (proposed) · **Cycle:** C6 · **Estimate:** 2 · **Labels:** `chore`, `infra`
-- **Acceptance:** `pip install cachelens` works from a tagged release.
+- **Acceptance:** `pip install cachelens-cli` works from a tagged release (`cachelens` is taken on PyPI; see [release](specs/release.md)).
 
 ### CAC-37 · Hosted sample report on GitHub Pages
 - **Owner:** Marc (proposed) · **Cycle:** C6 · **Estimate:** 1 · **Labels:** `chore`, `infra`

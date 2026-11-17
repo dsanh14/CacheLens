@@ -79,7 +79,7 @@ Exported from Linear on 2026-11-01 and compared with what is merged. **Linear is
 | CAC-8 | CI: lint, tests, coverage, Semgrep | Marc | Done | Merged (#15) |
 | CAC-9 | AI PR review and branch protection | Diego | Done | Done |
 | CAC-10 | Contracts v0 (parent of CAC-45, CAC-46) | Diego | Done | Merged (#2, #3, #5) |
-| CAC-11 | Replay API contract (Contract 2) | Marc | Done | Merged (#17); **Diego's sign-off pending** |
+| CAC-11 | Replay API contract (Contract 2) | Marc | Done | Merged (#17); Diego signed off 2026-11-07 |
 | CAC-12 | Repo context docs | Marc | Done | Merged (#18) |
 | CAC-13 | Connect Linear MCP to Claude Code | Marc | Done | Merged (#19) |
 | CAC-14 | Rendering + tokenization (render.py) | Diego | Done | Merged (#6) |
@@ -142,7 +142,7 @@ Marc's reflection entries are under his name in `REFLECTION.md`; this section is
 ## 6. Known limits at alpha
 
 - Verify is untested on real vLLM output: `compare` and `measure_agreement` have only run against fixtures. CAC-31 (Marc) is the blocker.
-- Contract 2 is still "proposed, pending Diego's review".
+- Contract 2 was still "proposed, pending Diego's review" at the alpha; Diego signed it off on 2026-11-07.
 - Costs are estimated from OpenAI's published prices and the simulated vLLM reuse, not a provider bill. One price applies to every request regardless of model.
 - The simulator caches prompt blocks only. vLLM also caches generated tokens, so the previous assistant turn of a follow-up call looks uncached. With no capacity limit in the simulation, 95.5% reuse therefore understates what vLLM could reuse for multi-turn logs, and a simulated-below-measured gap is possible once `compare` runs against real vLLM. A capacity-limited replay can evict prompt blocks, so measured reuse need not come out higher. Modeling generated-token caching is an open follow-up.
 - Only one real log, and no hand-labeled misses.

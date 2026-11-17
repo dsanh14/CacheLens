@@ -4,8 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - cachelens/vllm.py
       - scripts/verify_gate.py
+      - scripts/vllm_replay.py
       - tests/test_verify_gate.py
+      - tests/fixtures/replay-trace.jsonl
       - .github/workflows/verify-gate.yml
 
 permissions:
@@ -18,11 +21,17 @@ concurrency:
 jobs:
   verify-gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
       - name: Start pinned CPU engine
         run: |
           mkdir -p gate-artifacts
@@ -43,7 +52,9 @@ jobs:
           echo 'CPU engine startup timed out'
           exit 1
       - name: Measure prefix cache and TTFT
-        run: python3 -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
+        run: uv run --no-sync python -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
+      - name: Replay fixture trace
+        run: uv run --no-sync python -m scripts.vllm_replay tests/fixtures/replay-trace.jsonl --trials 2
       - name: Collect diagnostics
         if: always()
         run: docker logs cachelens-gate > gate-artifacts/server.log 2>&1 || true

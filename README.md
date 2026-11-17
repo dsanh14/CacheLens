@@ -56,6 +56,8 @@ uv run cachelens analyze trace.jsonl -o result.json
 
 `synth` writes a fake app's request log plus a `trace.labels.jsonl` sidecar recording which fault was injected into each template. `analyze` writes the full `AnalysisResult` to `result.json` and prints a per-template summary:
 
+If you have the Jinja template that renders one of the logged messages, add `--template prompt.j2 --template-out prompt.recommended.j2`: the plan's moves are mapped onto the template and a reordered copy is proposed, with the diff printed. The input template is never modified, and when a step can't be mapped the reason is printed and the plan stands. Only literal text and `{{ variable }}` nodes are supported; see [`docs/specs/template-diff.md`](docs/specs/template-diff.md).
+
 ```text
 Prefix reuse (simulated, vLLM rules)
 template  requests  hit rate  cached-token share
@@ -79,7 +81,7 @@ Options for `analyze`:
 
 The first run downloads the tokenizer (not the model) from Hugging Face. After that it's cached, and `HF_HUB_OFFLINE=1` works.
 
-To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md). The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
+To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md), or convert a log of raw chat-completions request bodies (one per line) with `uv run cachelens ingest raw.jsonl -o trace.jsonl`. The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
 
 ### Real logs
 
@@ -105,7 +107,8 @@ Open `report.html` in a browser. It contains overview and per-template statistic
 with provenance labels and top miss causes. Expand miss evidence to inspect
 rendered-prompt locations and excerpts. Recommendations include the plan,
 before/after simulated reuse and prompt diff; saved cost estimates show their
-pricing source and date. Output must be a new filename.
+pricing source and date. An existing report is kept
+unless you pass `--force`.
 See [report behavior](docs/specs/html-report.md).
 
 ## Evaluation

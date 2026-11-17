@@ -38,7 +38,10 @@ def metric(values: dict[str, float], name: str) -> float:
 
 
 def read_stream(lines: Iterable[bytes], started_at: float) -> tuple[float, str, int]:
-    """Return (seconds to the first generated text, the text, prompt tokens) from an SSE stream."""
+    """Return (seconds to the first generated text, the text, prompt tokens) from an SSE stream.
+
+    A completion that stops on EOS before any text is timed at its finishing frame.
+    """
     ttft = tokens = None
     text = []
     done = False
@@ -51,14 +54,15 @@ def read_stream(lines: Iterable[bytes], started_at: float) -> tuple[float, str, 
             done = True
             break
         event = json.loads(data)
-        chunk = "".join(choice.get("text") or "" for choice in event.get("choices", []))
-        if ttft is None and chunk:
+        choices = event.get("choices", [])
+        chunk = "".join(choice.get("text") or "" for choice in choices)
+        if ttft is None and (chunk or any(choice.get("finish_reason") for choice in choices)):
             ttft = time.perf_counter() - started_at
         text.append(chunk)
         if event.get("usage"):
             tokens = event["usage"].get("prompt_tokens")
     if not done or ttft is None or type(tokens) is not int or tokens < 1:
-        raise ValueError("incomplete SSE response: need generated text, usage, and DONE")
+        raise ValueError("incomplete SSE response: need a generated token, usage, and DONE")
     return ttft, "".join(text), tokens
 
 

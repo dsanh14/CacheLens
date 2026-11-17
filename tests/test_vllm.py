@@ -6,7 +6,7 @@ import pytest
 
 from cachelens.records import read_jsonl
 from cachelens.replay import replay
-from cachelens.vllm import VllmEngine
+from cachelens.vllm import VllmEngine, read_stream
 from scripts.vllm_replay import reproducible
 
 TRACE = Path(__file__).parent / "fixtures" / "replay-trace.jsonl"
@@ -115,3 +115,15 @@ def test_counter_reset_is_an_error(renderer, trials):
 def test_replay_step_requires_reproducible_reuse(cached, ok):
     trials = [{"requests": [{"cached_tokens": c} for c in trial]} for trial in cached]
     assert reproducible(trials) is ok
+
+
+def test_completion_that_stops_on_eos_is_a_measurement(monkeypatch):
+    # An immediate EOS sends no text, only a finishing frame; that is a valid empty answer.
+    monkeypatch.setattr("cachelens.vllm.time.perf_counter", lambda: 10.5)
+    lines = [
+        b'data: {"choices":[{"text":""}]}\n',
+        b'data: {"choices":[{"text":"","finish_reason":"stop"}]}\n',
+        b'data: {"choices":[],"usage":{"prompt_tokens":40}}\n',
+        b"data: [DONE]\n",
+    ]
+    assert read_stream(lines, 10) == (0.5, "", 40)

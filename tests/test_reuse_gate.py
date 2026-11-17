@@ -13,24 +13,25 @@ def example():
     return AnalysisResult.model_validate_json(EXAMPLE.read_text())
 
 
-def test_gates_on_share_after_recommendations(example):
-    passed, summary = check(example, 0.4)
+def test_gates_on_the_current_prompts(example):
+    # Recommendations are context only: a PR that worsens prompts fails even if a fix exists.
+    passed, summary = check(example, 0.08)
     assert passed
-    assert "**40.0%** (simulated, after recommendations; current 8.0%)" in summary
-    assert not check(example, 0.41)[0]
+    assert "**8.0%** (simulated; after recommendations 40.0%)" in summary
+    assert not check(example, 0.4)[0]
 
 
-def test_falls_back_to_current_share_without_recommendations(example):
+def test_summary_without_recommendations(example):
     passed, summary = check(example.model_copy(update={"overall_after": None}), 0.1)
     assert not passed
     assert "failed" in summary
-    assert "**8.0%** (simulated, current prompts). Threshold: 10.0%." in summary
+    assert "**8.0%** (simulated). Threshold: 10.0%." in summary
 
 
 def test_main_exit_code_follows_the_check(capsys):
-    assert main([str(EXAMPLE), "--threshold", "0.4"]) == 0
+    assert main([str(EXAMPLE), "--threshold", "0.08"]) == 0
     assert "passed" in capsys.readouterr().out
-    assert main([str(EXAMPLE), "--threshold", "0.5"]) == 1
+    assert main([str(EXAMPLE), "--threshold", "0.4"]) == 1
 
 
 @pytest.mark.parametrize("threshold", ["-0.1", "1.1"])

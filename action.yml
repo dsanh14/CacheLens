@@ -1,11 +1,11 @@
 name: CacheLens reuse check
-description: Fail when a request log's projected cached-token share is below a threshold.
+description: Fail when a request log's simulated cached-token share is below a threshold.
 inputs:
   trace:
     description: Contract-1 JSONL request log to analyze.
     required: true
   threshold:
-    description: Minimum projected cached-token share, from 0 to 1.
+    description: Minimum simulated cached-token share, from 0 to 1.
     required: true
   tokenizer:
     description: HF tokenizer id or path; must match the serving model.

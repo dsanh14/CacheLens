@@ -23,5 +23,5 @@ jobs:
       - uses: ./
         with:
           trace: tests/fixtures/action-trace.jsonl
-          threshold: "0.5"
+          threshold: "0.4"
           tokenizer: tests/fixtures/tiny-tokenizer

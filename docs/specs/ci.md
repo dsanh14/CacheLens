@@ -56,19 +56,20 @@ remains outstanding; successful CI alone does not complete CAC-8.
 ## Reuse check action (CAC-35)
 
 `action.yml` at the repository root is a composite action that fails a job when
-a request log's projected cached-token share is below a threshold. It installs
+a request log's simulated cached-token share is below a threshold. It installs
 CacheLens from the action's own checkout with uv (locked, no dev group), so it
 does not depend on a PyPI release, runs `cachelens analyze` on the log, and
-gates with `python -m cachelens.reuse_gate`. The projected share is
-`overall_after` when a recommendation applies, else `overall`; the summary says
-which and prints its provenance label (`simulated`). The summary goes to the
+gates with `python -m cachelens.reuse_gate`. It gates the prompts as they are
+(`overall`), so a PR that makes prompts worse fails even if a recommendation
+could undo it; the summary also shows `overall_after` when one applies, with the
+provenance label (`simulated`). The summary goes to the
 job summary (`$GITHUB_STEP_SUMMARY`), so no PR-comment token is needed.
 
 ```yaml
 - uses: dsanh14/CacheLens@<full commit SHA>
   with:
     trace: logs/requests.jsonl # Contract-1 JSONL
-    threshold: "0.6" # minimum projected share, 0 to 1
+    threshold: "0.6" # minimum share of the current prompts, 0 to 1
     tokenizer: Qwen/Qwen2.5-0.5B-Instruct # default; must match the serving model
     block-size: "16" # default; the serving engine's block size
     capacity-blocks: "4096" # optional; default unbounded, which can overstate reuse if the server evicts

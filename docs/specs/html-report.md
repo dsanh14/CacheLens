@@ -41,3 +41,16 @@ Print styles expose collapsed detail content in browsers supporting
 [`::details-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::details-content).
 Verified with Chrome156 PDF output. Expand details before printing in older
 browsers that do not support this selector.
+
+## Recommendations and estimates (CAC-30)
+
+The report displays each template's ordered plan, with each step labeled
+"Applied in simulation" or "Not applied". Before/after counts and shares come
+from the saved result; absent after values and missing prompt diffs are explicit.
+Unified diffs are escaped text and preserve their original line breaks.
+
+Overall before/after statistics retain their separate provenance. A projection
+is not a measured improvement or proof of behavior agreement. Optional input
+costs are labeled "estimated from published pricing", retain the source/date/rates,
+and price all requests at one selected rate. They use simulated reuse and exclude
+cache-write charges; the report describes a scenario, not a provider bill.

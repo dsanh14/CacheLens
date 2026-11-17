@@ -87,6 +87,7 @@ def test_report_groups_token_count_digits(payload):
     assert "940,512 of 1,916,001 prompt tokens" in doc.block("overview")
     assert "940,512 / 1,916,001 tokens" in doc.block("template-1")
     assert "12,345 tokens" in doc.block("template-1")
+    assert "940,512 / 1,916,001 prompt tokens" in doc.block("projection-before")
 
 
 @pytest.mark.parametrize("provenance", ["measured", "estimated"])
@@ -199,6 +200,123 @@ def test_report_states_when_no_miss_evidence_is_available(payload):
     payload["misses"] = []
     doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
     assert "No miss evidence was recorded" in doc.block("evidence")
+
+
+def test_report_recommendations_show_plan_diff_and_source_stats(payload):
+    # The plan shows its original/projected statistics and preserves the complete unified diff.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    plan = doc.block("recommendation-1")
+    for value in [
+        "support-bot",
+        "8.0%",
+        "40.0%",
+        "simulated",
+        "Applied in simulation",
+        "move_dynamic_field_late",
+        "Message index 0",
+        "r2",
+    ]:
+        assert value in plan
+    assert "".join(doc.blocks["diff-1"]) == payload["recommendations"][0]["prompt_diff"]
+    assert "40.0%" in doc.block("projection")
+
+
+def test_report_advice_has_no_invented_after_stats_or_diff(payload):
+    # Non-applied advice discloses missing re-simulation and diff instead of claiming improvement.
+    rec = payload["recommendations"][0]
+    rec.update(after=None, prompt_diff=None, example_request_id=None)
+    rec["steps"][0].update(
+        rule="consolidate_template_variants",
+        cause="template_variant",
+        applied=False,
+        detail="Consider consolidating template variants.",
+    )
+    payload["overall_after"] = None
+    payload["cost_estimate"]["input_cost_after_usd"] = None
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    plan = doc.block("recommendation-1")
+    assert "Not applied" in plan
+    assert "No steps were applied in simulation" in plan
+    assert "No prompt diff was recorded" in plan
+    assert "No overall re-simulation was recorded" in doc.block("projection")
+    assert "40.0%" not in plan
+    assert "After: not available" in doc.block("cost")
+
+
+def test_report_empty_recommendations_are_explicit(payload):
+    # Missing recommendations are reported as absent rather than a finding that no fixes exist.
+    payload.update(recommendations=[], overall_after=None, cost_estimate=None)
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "No recommendations were recorded" in doc.block("recommendations")
+    assert "cost" not in doc.blocks
+
+
+def test_report_escapes_recommendation_text_and_retains_diff_newlines(payload):
+    # Diff and instruction markup stays literal, including a leading newline in the diff.
+    hostile = '<script>alert("diff")</script>{{ 7 * 7 }}'
+    rec = payload["recommendations"][0]
+    rec["steps"][0]["detail"] = hostile
+    rec["prompt_diff"] = "\n" + hostile
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert hostile in doc.block("recommendation-1")
+    assert "".join(doc.blocks["diff-1"]) == "\n" + hostile
+    assert not any(tag in {"script", "img", "iframe", "object"} for tag, _ in doc.tags)
+
+
+@pytest.mark.parametrize("zero", [False, True])
+def test_report_labels_optional_cost_scenarios_and_keeps_source_as_text(payload, zero):
+    # Pricing scenarios retain zero values, provenance, source, date and rates without
+    # executable URLs, and format amounts as `cachelens analyze` does.
+    cost = payload["cost_estimate"]
+    cost["source_url"] = "javascript:alert('price')"
+    cost.update(input_cost_before_usd=0.2673851, input_cost_after_usd=12345.678)
+    if zero:
+        cost.update(input_cost_before_usd=0, input_cost_after_usd=0)
+    payload["metadata"]["rule_set"] = "custom-rules"
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    section = doc.block("cost")
+    for text in [
+        "estimated from published pricing",
+        "example-model",
+        "2026-10-28",
+        "javascript:alert('price')",
+        "$0.4",
+        "$0.1",
+        "simulated custom-rules rules",
+        "Before: $0.0000" if zero else "Before: $0.2674",
+        "After: $0.0000" if zero else "After: $12,345.6780",
+    ]:
+        assert text in section
+    assert "vLLM" not in section
+    assert not any(attrs.get("href", "").startswith("javascript:") for _, attrs in doc.tags)
+
+
+def test_report_puts_headline_results_before_miss_evidence(payload):
+    # Projection, recommendations and cost come before the per-miss detail, and the nav
+    # links every section in page order.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    sections = [attrs["id"] for tag, attrs in doc.tags if tag == "section"]
+    links = [attrs["href"] for tag, attrs in doc.tags if tag == "a" and "href" in attrs]
+    assert sections == [
+        "overview",
+        "templates",
+        "projection",
+        "recommendations",
+        "cost",
+        "evidence",
+        "metadata",
+    ]
+    assert links == [f"#{id_}" for id_ in sections]
+
+
+def test_report_projection_labels_before_and_after_independently(payload):
+    # A measured baseline must not inherit the simulated projection's provenance label.
+    payload["overall"]["provenance"] = "measured"
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    assert "measured" in doc.block("projection-before")
+    assert "8.0%" in doc.block("projection-before")
+    assert "simulated" in doc.block("projection-after")
+    assert "40.0%" in doc.block("projection-after")
 
 
 def test_report_orders_misses_by_tokens_lost(payload):

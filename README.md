@@ -6,7 +6,19 @@ Inference engines such as vLLM reuse the computed state of a prompt's shared pre
 
 It's a conventional developer tool, not an LLM product: it makes no model calls and needs no paid APIs or GPUs.
 
-> **Status:** in development. This is the CS146S (Stanford, Autumn 2026) final project by Diego Sanchez and Marc Bernardino. The alpha (Observe + Diagnose on synthetic and real logs) is due Nov 5, 2026. See [`docs/backlog.md`](docs/backlog.md) for the plan.
+> **Status:** in development. This is the CS146S (Stanford, Autumn 2026) final project by Diego Sanchez and Marc Bernardino. The alpha (Observe + Diagnose on synthetic and real logs) is written up in [`docs/alpha.md`](docs/alpha.md). See [`docs/backlog.md`](docs/backlog.md) for the plan.
+
+## Quickstart
+
+CacheLens isn't on PyPI yet; it will be published as `cachelens-cli`. Until then, install it from GitHub (the repository is private, so this needs access to it), analyze a request log, and render the report:
+
+```sh
+uv tool install git+https://github.com/dsanh14/CacheLens
+cachelens analyze requests.jsonl -o result.json
+cachelens report result.json -o report.html
+```
+
+`requests.jsonl` is your request log, one [Contract 1](docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
 
 ## How it works
 
@@ -92,7 +104,11 @@ uv run cachelens report result.json -o report.html
 ```
 
 Open `report.html` in a browser. It contains overview and per-template statistics
-with provenance labels and top miss causes. Output must be a new filename.
+with provenance labels and top miss causes. Expand miss evidence to inspect
+rendered-prompt locations and excerpts. Recommendations include the plan,
+before/after simulated reuse and prompt diff; saved cost estimates show their
+pricing source and date. An existing report is kept
+unless you pass `--force`.
 See [report behavior](docs/specs/html-report.md).
 
 ## Evaluation
@@ -131,11 +147,13 @@ On macOS, `uv sync` can mark the venv's `.pth` files hidden. Python then skips t
 
 ## Contributing
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks and ownership. In short:
+
 - One branch and PR per Linear issue. Name the branch after the issue, e.g. `CAC-14-feat-render`.
 - Use conventional commits, each ending with a `Linear: CAC-<id>` footer.
 - Write the failing tests first, from the issue's acceptance criteria.
 - Fill in the PR template: Linear issue, what changed and why, how tested (with the coverage delta), contract impact, and AI-review notes.
-- Greptile reviews every PR. The teammate who didn't write the PR approves it. Don't merge your own PR.
+- Greptile and Devin review every PR. The teammate who didn't write the PR approves it. Don't merge your own PR.
 - Changes to Contracts 1, 2 or 3 need sign-off from both of us.
 
 ## Team

@@ -65,7 +65,7 @@ def test_sse_ignores_empty_frames_and_measures_first_generated_text(monkeypatch)
         b'data: {"choices":[],"usage":{"prompt_tokens":258}}\n',
         b"data: [DONE]\n",
     ]
-    assert gate.read_stream(lines, 10) == (0.25, 258)
+    assert gate.read_stream(lines, 10) == (0.25, "K", 258)
 
 
 @pytest.mark.parametrize(
@@ -136,7 +136,7 @@ def test_gate_uses_two_full_blocks_and_a_partial_block(monkeypatch, tmp_path):
 
     def complete(prompt):
         prompts.append(prompt)
-        return 0.1, next(lengths)
+        return 0.1, "K", next(lengths)
 
     def wait_metrics(_):
         state[0] = next(snapshots)

@@ -2,42 +2,24 @@
 
 import argparse
 import json
-import math
-import re
 import time
 import urllib.request
 from pathlib import Path
+
+from cachelens.vllm import HITS, QUERIES, metric, parse_metrics, read_stream
 
 IMAGE = (
     "vllm/vllm-openai-cpu@sha256:827ef38187f9b52f2bb838695ef815ec5b65f4bf3e4c061b002b2b0a19cb0701"
 )
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
+BLOCK_SIZE = 32
 URL = "http://127.0.0.1:8000"
-QUERIES = "vllm:prefix_cache_queries"
-HITS = "vllm:prefix_cache_hits"
 TTFT = "vllm:time_to_first_token_seconds"
 
 
 class GateMismatch(ValueError):
     """A completed measurement disagrees with the gate's expected behavior."""
-
-
-def parse_metrics(text: str) -> dict[str, float]:
-    values: dict[str, float] = {}
-    for line in text.splitlines():
-        match = re.fullmatch(r"([\w:]+)(?:\{.*\})?\s+(\S+)(?:\s+\S+)?", line)
-        if match:
-            name = match[1].removesuffix("_total")
-            values[name] = values.get(name, 0) + float(match[2])
-    return values
-
-
-def metric(values: dict[str, float], name: str) -> float:
-    value = values.get(name)
-    if value is None or not math.isfinite(value) or value < 0:
-        raise ValueError(f"missing or invalid metric {name}")
-    return value
 
 
 def check_delta(before, after, expected_hits: int, prompt_tokens: int) -> None:
@@ -49,27 +31,6 @@ def check_delta(before, after, expected_hits: int, prompt_tokens: int) -> None:
         raise GateMismatch(f"unexpected prefix-cache token deltas: {delta}")
     if delta[TTFT + "_count"] != 1 or delta[TTFT + "_sum"] < 0:
         raise GateMismatch(f"unexpected engine TTFT histogram deltas: {delta}")
-
-
-def read_stream(lines, started_at: float) -> tuple[float, int]:
-    ttft = tokens = None
-    done = False
-    for raw in lines:
-        line = raw.decode().strip()
-        if not line.startswith("data:"):
-            continue
-        data = line[5:].strip()
-        if data == "[DONE]":
-            done = True
-            break
-        event = json.loads(data)
-        if ttft is None and any(choice.get("text") for choice in event.get("choices", [])):
-            ttft = time.perf_counter() - started_at
-        if event.get("usage"):
-            tokens = event["usage"].get("prompt_tokens")
-    if not done or ttft is None or type(tokens) is not int or tokens < 1:
-        raise ValueError("incomplete SSE response: need generated text, usage, and DONE")
-    return ttft, tokens
 
 
 def scrape() -> str:
@@ -88,7 +49,7 @@ def wait_metrics(minimum_queries: float, timeout: float = 30):
     raise TimeoutError("engine did not publish request metrics before deadline")
 
 
-def complete(prompt: list[int]) -> tuple[float, int]:
+def complete(prompt: list[int]) -> tuple[float, str, int]:
     payload = {
         "model": MODEL,
         "prompt": prompt,
@@ -109,7 +70,7 @@ def complete(prompt: list[int]) -> tuple[float, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("gate-artifacts/gate-result.json"))
-    parser.add_argument("--block-size", type=int, default=32)
+    parser.add_argument("--block-size", type=int, default=BLOCK_SIZE)
     args = parser.parse_args()
     if args.block_size < 2:
         parser.error("--block-size must be at least 2")
@@ -134,7 +95,7 @@ def main() -> int:
         for name, prompt, expected in cases:
             before_text = scrape()
             before = parse_metrics(before_text)
-            ttft, prompt_tokens = complete(prompt)
+            ttft, _, prompt_tokens = complete(prompt)
             after_text, after = wait_metrics(metric(before, QUERIES) + len(prompt))
             output.with_name(name + "-before.prom").write_text(before_text)
             output.with_name(name + "-after.prom").write_text(after_text)

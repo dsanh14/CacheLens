@@ -44,7 +44,7 @@ cachelens verify trace.jsonl -o verified.json \
 
 Acceptance criteria are the bullets above; the tests replace `VllmEngine` with a scripted engine.
 
-**Differs from `docs/spec.md`:** the spec lists `verify --logs --recommended --vllm-url`. The command takes the log as a positional argument, like `analyze`, and has no `--recommended`: it builds the recommended prompts itself, because the plan depends on the engine's block size.
+`docs/spec.md` describes this command as shipped. Its original sketch (`verify --logs --recommended --vllm-url`) was dropped: the command takes the log positionally, like `analyze`, and builds the recommended prompts itself, because the plan depends on the engine's block size.
 
 ## Limits
 

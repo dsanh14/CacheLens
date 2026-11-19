@@ -40,7 +40,7 @@ cachelens verify trace.jsonl -o verified.json \
 - `--evidence PATH` writes every trial's raw measurements.
 - The command prints the simulated summary, then the verification: cached-token share and median TTFT per variant, labeled "measured on vLLM CPU", the agreement rate, and `win` or `no win` per template.
 - It exits 1 and writes nothing when there is nothing to verify, when the engine differs from the analysis, or when the replay fails. A failed replay is never reported as a measurement.
-- `--output` and `--evidence` must be files in existing directories; that is checked before the replay starts, so a bad path can't cost a run. Evidence is written before the result.
+- `--output` and `--evidence` must be writable files in existing directories; that is checked before the replay starts, so a bad path can't cost a run. Evidence is written before the result.
 - Any error the engine raises during a replay (transport, an incomplete stream, a bad metric) is reported as "replay failed". "verify stopped" means verify declined: nothing to verify, or an engine that differs from the analysis.
 - It never writes over the input log.
 

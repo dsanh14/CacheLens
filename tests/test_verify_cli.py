@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import subprocess
 from typing import ClassVar
 
@@ -302,3 +303,48 @@ def test_engine_errors_mid_replay_are_replay_failures(trace, tmp_path, monkeypat
     assert "replay failed" in run.output and type(error).__name__ in run.output
     assert "verify stopped" not in run.output
     assert not output.exists()
+
+
+# --- Greptile on #47: read-only paths must also fail before the replay ---
+
+needs_permissions = pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions"
+)
+
+
+@needs_permissions
+@pytest.mark.parametrize("option", ["--output", "--evidence"])
+def test_a_read_only_file_fails_before_the_replay(trace, tmp_path, option, engine):
+    locked = tmp_path / "locked.json"
+    locked.write_text("keep me")
+    locked.chmod(0o444)
+    run = _run(trace, tmp_path / "o.json", option, str(locked))
+    assert run.exit_code == 2
+    assert engine.made == []
+    assert locked.read_text() == "keep me"
+
+
+@needs_permissions
+@pytest.mark.parametrize("option", ["--output", "--evidence"])
+def test_a_read_only_directory_fails_before_the_replay(trace, tmp_path, option, engine):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o555)
+    try:
+        run = _run(trace, tmp_path / "o.json", option, str(locked / "new.json"))
+    finally:
+        locked.chmod(0o755)
+    assert run.exit_code == 2
+    assert engine.made == []
+
+
+def test_a_write_that_fails_after_the_replay_exits_cleanly(trace, tmp_path, monkeypatch):
+    def refuse(self, *args, **kwargs):
+        raise OSError("disk full")
+
+    output = tmp_path / "o.json"
+    monkeypatch.setattr(cli.Path, "write_text", refuse)
+    run = _run(trace, output)
+    assert run.exit_code == 1 and isinstance(run.exception, SystemExit)
+    assert "could not save the result" in run.output and "disk full" in run.output
+    assert "measured on vLLM CPU" in run.output  # the numbers were still printed

@@ -1,4 +1,4 @@
-"""``cachelens verify`` (CAC-52). The engine is replaced by a scripted one: no server, no network."""
+"""``cachelens verify`` (CAC-52), run against a scripted engine: no server, no network."""
 
 import json
 import subprocess
@@ -24,6 +24,7 @@ class ScriptedEngine:
 
     made: ClassVar[list["ScriptedEngine"]] = []
     fail: ClassVar[Exception | None] = None
+    provenance: ClassVar[str] = "measured"
 
     def __init__(self, renderer, *, model, revision, block_size, restart, url):
         self.renderer, self.restart = renderer, restart
@@ -45,7 +46,7 @@ class ScriptedEngine:
             })  # fmt: skip
         self.evidence.append({"variant": variant, "trials": [{"requests": rows}] * trials})
         return ReplayResult.model_validate({
-            "variant": variant, "trials": trials, "provenance": "measured",
+            "variant": variant, "trials": trials, "provenance": self.provenance,
             "engine_info": {
                 "tokenizer_id": self.renderer.tokenizer_id,
                 "revision": self.options["revision"],
@@ -62,6 +63,7 @@ def engine(monkeypatch):
     monkeypatch.setattr(cachelens.vllm, "VllmEngine", ScriptedEngine)
     monkeypatch.setattr(ScriptedEngine, "made", [])
     monkeypatch.setattr(ScriptedEngine, "fail", None)
+    monkeypatch.setattr(ScriptedEngine, "provenance", "measured")
     return ScriptedEngine
 
 
@@ -118,10 +120,14 @@ def test_model_can_differ_from_the_tokenizer(trace, tmp_path, engine):
     assert engine.made[0].options["model"] == "served-name"
 
 
-def test_a_lost_win_is_printed_as_no_win(trace, tmp_path):
-    run = _run(trace, tmp_path / "o.json", "--threshold", "1.0", "--block-size", "16")
+def test_threshold_reaches_the_result_and_the_summary(trace, tmp_path):
+    output = tmp_path / "o.json"
+    run = _run(trace, output, "--threshold", "1.0")
     assert run.exit_code == 0
     assert "threshold 100%" in run.output
+    assert (
+        AnalysisResult.model_validate_json(output.read_text()).verification.agreement.threshold == 1
+    )
 
 
 def test_evidence_is_written_when_asked(trace, tmp_path):
@@ -147,6 +153,25 @@ def test_a_failed_replay_writes_nothing_and_claims_no_measurement(trace, tmp_pat
     assert run.exit_code == 1
     assert "replay failed" in run.output and "nothing was measured" in run.output
     assert not output.exists()
+
+
+def test_a_replay_that_is_not_a_measurement_writes_nothing(trace, tmp_path, monkeypatch):
+    monkeypatch.setattr(ScriptedEngine, "provenance", "fixture")
+    output = tmp_path / "o.json"
+    run = _run(trace, output)
+    assert run.exit_code == 1
+    assert "not a measurement" in run.output
+    assert "measured on vLLM CPU" not in run.output
+    assert not output.exists()
+
+
+def test_a_bad_trace_or_tokenizer_fails_before_the_engine_is_built(trace, tmp_path, engine):
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("not json\n")
+    assert _run(bad, tmp_path / "o.json").exit_code == 2
+    missing = str(tmp_path / "no-such-tokenizer")
+    assert _run(trace, tmp_path / "o.json", "--tokenizer", missing).exit_code == 2
+    assert engine.made == []
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,7 @@
-# Verify pipeline (CAC-51)
+# Verify pipeline and command (CAC-51, CAC-52)
 
-**Owner:** Diego (analysis core). **Code:** `cachelens/verify.py`. **Tests:** `tests/test_verify.py`.
-The CLI command is CAC-52; the report's verify section is Marc's.
+**Owner:** Diego (analysis core). **Code:** `cachelens/verify.py`, and the `verify` command in `cachelens/cli.py`. **Tests:** `tests/test_verify.py`, `tests/test_verify_cli.py`.
+The report's verify section and the workflow that runs the command are Marc's ([report request](../requests/report-verify-section.md), [workflow request](../requests/verify-workflow.md)).
 
 `verify(records, engine, *, config, renderer, trials, threshold, judge)` returns a `VerifyOutcome`: the `AnalysisResult`, the per-request `AgreementReport`, and one `ComparisonReport` per variant.
 
@@ -26,7 +26,30 @@ The CLI command is CAC-52; the report's verify section is Marc's.
 - A measured replay is never combined with a fixture replay.
 - Tests run no engine, no model and no network.
 
+## The `cachelens verify` command (CAC-52)
+
+```sh
+cachelens verify trace.jsonl -o verified.json \
+  --vllm-url http://127.0.0.1:8000 --revision <model revision> --block-size 32 \
+  --restart-command "docker restart cachelens-gate" --trials 3
+```
+
+- `--vllm-url`, `--revision`, `--block-size` and `--restart-command` are required. `--block-size` is the server's; the analysis uses the same value.
+- The restart command runs before every trial, without a shell. The command then waits for `/health` (`--restart-timeout`, 600 s by default).
+- `--tokenizer` and `--model` default to the same Qwen id as `analyze`. `--threshold` defaults to 0.95. `--capacity-blocks` matches `analyze`.
+- `--evidence PATH` writes every trial's raw measurements.
+- The command prints the simulated summary, then the verification: cached-token share and median TTFT per variant, labeled "measured on vLLM CPU", the agreement rate, and `win` or `no win` per template.
+- It exits 1 and writes nothing when there is nothing to verify, when the engine differs from the analysis, or when the replay fails. A failed replay is never reported as a measurement.
+- It never writes over the input log.
+
+Acceptance criteria are the bullets above; the tests replace `VllmEngine` with a scripted engine.
+
+**Differs from `docs/spec.md`:** the spec lists `verify --logs --recommended --vllm-url`. The command takes the log as a positional argument, like `analyze`, and has no `--recommended`: it builds the recommended prompts itself, because the plan depends on the engine's block size.
+
 ## Limits
+
+- `VllmEngine` reports the block size it was given; it doesn't read it from the server. A wrong `--block-size` shows up as flagged simulation gaps, not as an error.
+- This Mac has no Docker runtime, so the command has only run against a scripted engine. The first real run is the workflow in the [workflow request](../requests/verify-workflow.md).
 
 - The engine's tokenizer `revision` is recorded but not checked ([request](../requests/renderer-revision.md)).
 - The real engine reports each request's token counts from its first trial; verify doesn't look at run-to-run variation.

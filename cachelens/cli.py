@@ -1,8 +1,14 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
+import json
 import os
+import shlex
 import shutil
+import subprocess
 import tempfile
+import time
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -313,6 +319,165 @@ def analyze(
                 "re-simulated; the simulated numbers above are for the plan's move, not "
                 "for this reordered template."
             )
+
+
+@app.command()
+def verify(
+    trace: Annotated[
+        Path,
+        typer.Argument(
+            help="Contract-1 JSONL request log.", exists=True, dir_okay=False, readable=True
+        ),
+    ],
+    output: Annotated[Path, typer.Option("--output", "-o", help="AnalysisResult JSON.")],
+    vllm_url: Annotated[
+        str, typer.Option(help="Base URL of a vLLM server started with --enable-prefix-caching.")
+    ],
+    revision: Annotated[str, typer.Option(help="Model revision the server was started with.")],
+    block_size: Annotated[
+        int, typer.Option(min=1, help="The server's --block-size; the analysis uses it too.")
+    ],
+    restart_command: Annotated[
+        str,
+        typer.Option(
+            help="Command that restarts the server, e.g. 'docker restart NAME'. It runs before "
+            "every trial, without a shell, so no replay starts with a warm cache."
+        ),
+    ],
+    tokenizer: Annotated[
+        str, typer.Option(help="HF tokenizer id or path; must match the serving model.")
+    ] = DEFAULT_TOKENIZER_ID,
+    model: Annotated[
+        str | None, typer.Option(help="Model name the server serves (default: --tokenizer).")
+    ] = None,
+    trials: Annotated[int, typer.Option(min=1, help="Replays per variant.")] = 3,
+    threshold: Annotated[
+        float, typer.Option(min=0, max=1, help="Agreement rate a template needs to win.")
+    ] = 0.95,
+    capacity_blocks: Annotated[
+        int | None,
+        typer.Option(min=1, help="Simulated cache capacity in blocks (default unbounded)."),
+    ] = None,
+    restart_timeout: Annotated[
+        float, typer.Option(min=0, help="Seconds to wait for /health after a restart.")
+    ] = 600,
+    evidence: Annotated[
+        Path | None, typer.Option(help="Also write every trial's raw measurements here (JSON).")
+    ] = None,
+) -> None:
+    """Replay the original and recommended prompts on vLLM and record what was measured.
+
+    Sends the log's prompts to the server at --vllm-url and restarts it before each trial.
+    """
+    from cachelens.analyze import AnalysisConfig
+    from cachelens.records import read_jsonl
+    from cachelens.render import Renderer
+    from cachelens.verify import verify as run_verify
+    from cachelens.vllm import VllmEngine
+
+    if not vllm_url.startswith(("http://", "https://")):
+        raise typer.BadParameter("must start with http:// or https://", param_hint="'--vllm-url'")
+    if not shlex.split(restart_command):
+        raise typer.BadParameter("must name a command", param_hint="'--restart-command'")
+    for path, hint in ((output, "'--output'"), (evidence, "'--evidence'")):
+        if path is not None and _same_file(path, trace):
+            raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
+    if evidence is not None and _same_file(evidence, output):
+        raise typer.BadParameter("must differ from --output", param_hint="'--evidence'")
+    try:
+        records = read_jsonl(trace)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
+    try:
+        renderer = Renderer(tokenizer)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(
+            f"can't load tokenizer {tokenizer!r}: {exc}", param_hint="'--tokenizer'"
+        ) from None
+    url = vllm_url.rstrip("/")
+    engine = VllmEngine(
+        renderer,
+        model=model or tokenizer,
+        revision=revision,
+        block_size=block_size,
+        restart=_restarter(restart_command, url, restart_timeout),
+        url=url,
+    )
+    config = AnalysisConfig(
+        tokenizer_id=tokenizer, block_size=block_size, capacity_blocks=capacity_blocks
+    )
+    try:
+        outcome = run_verify(
+            records, engine, config=config, renderer=renderer, trials=trials, threshold=threshold
+        )
+    except ValueError as exc:  # nothing to verify, or an engine that differs from the analysis
+        typer.echo(f"verify stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    except (OSError, subprocess.CalledProcessError) as exc:  # includes timeouts
+        typer.echo(f"replay failed: {exc}; nothing was measured and nothing was written", err=True)
+        raise typer.Exit(1) from None
+    res = outcome.result
+    typer.echo(_summary(res))
+    if res.verification is None:  # only a fixture engine gets here; never call it measured
+        typer.echo("the replay was not a measurement, so no verification was written", err=True)
+        raise typer.Exit(1)
+    typer.echo(_verification_summary(res.verification))
+    output.write_text(res.model_dump_json(indent=2) + "\n")
+    typer.echo(f"wrote {output}")
+    if evidence is not None:
+        evidence.write_text(json.dumps(engine.evidence, indent=2) + "\n")
+        typer.echo(f"wrote {evidence}")
+
+
+def _restarter(command: str, url: str, timeout_s: float) -> Callable[[], None]:
+    """Run ``command`` (no shell), then wait until ``url``/health answers."""
+    argv = shlex.split(command)
+
+    def restart() -> None:
+        subprocess.run(argv, check=True)
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                urllib.request.urlopen(url + "/health", timeout=5).close()
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"the engine was not healthy {timeout_s:g} s after its restart"
+                    ) from None
+                time.sleep(2)
+
+    return restart
+
+
+def _verification_summary(v: result.Verification) -> str:
+    lines = [
+        f"Verification (measured on vLLM CPU; {v.trials} trials, block size "
+        f"{v.engine.block_size}, revision {v.engine.revision})",
+    ]
+    gaps = v.simulation_gap
+    for name, m, gap in (
+        ("original", v.original, gaps.original),
+        ("recommended", v.recommended, gaps.recommended),
+    ):
+        lines.append(
+            f"  {name:<12} cached-token share {m.stats.cached_token_share:.1%} (simulated "
+            f"{gap.simulated.cached_token_share:.1%}), median TTFT {m.ttft_median_s:.2f} s; "
+            f"{len(gap.flagged_request_ids)} requests over one block from the simulation, "
+            f"{len(gap.prompt_mismatch_request_ids)} prompt-token mismatches"
+        )
+    a = v.agreement
+    overall = "n/a" if a.overall_rate is None else f"{a.overall_rate:.1%}"
+    lines.append(
+        f"Behavior agreement: {overall} (measured; threshold {a.threshold:.0%}, judge {a.judge})"
+    )
+    for t in a.templates:
+        lines.append(
+            f"  {t.template_id}: {t.agreed}/{t.request_count} agree, cached tokens "
+            f"{t.cached_tokens_original} -> {t.cached_tokens_recommended}: "
+            f"{'win' if t.win else 'no win'}"
+        )
+    return "\n".join(lines)
 
 
 def _same_file(a: Path, b: Path) -> bool:

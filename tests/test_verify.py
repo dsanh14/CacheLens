@@ -40,9 +40,9 @@ class Scripted:
 
 
 def _replay(records, renderer, variant, *, provenance="measured", outputs=None, ttft=None,
-            cached=None, prompt=None, **engine):  # fmt: skip
+            cached=None, prompt=None, block=BLOCK, **engine):  # fmt: skip
     """A replay whose token counts equal a cold simulation of ``records``, unless overridden."""
-    cache = VllmPrefixCache(block_size=BLOCK)
+    cache = VllmPrefixCache(block_size=block)
     rows = []
     for i, record in enumerate(records):
         sim = cache.process(renderer.render(record).token_ids, (record.model,))
@@ -58,7 +58,7 @@ def _replay(records, renderer, variant, *, provenance="measured", outputs=None, 
     info = {
         "tokenizer_id": renderer.tokenizer_id,
         "revision": "fixture-v1",
-        "block_size": BLOCK,
+        "block_size": block,
         "chat_template_hash": renderer.chat_template_hash,
     } | engine
     return ReplayResult.model_validate({
@@ -236,3 +236,11 @@ def test_the_gap_simulation_uses_the_analysis_cache_settings(run, renderer, monk
     )  # fmt: skip
     verify(_trace(), _engine(run, renderer), config=config, renderer=renderer, trials=2)
     assert seen == [{"capacity_blocks": 4096, "recompute_last_token": False}] * 2
+
+
+@pytest.mark.parametrize("threshold", [95, -0.1])
+def test_a_bad_threshold_is_refused_before_any_replay(renderer, threshold):
+    engine = Scripted({})
+    with pytest.raises(ValueError, match="threshold"):
+        _verify(engine, renderer, threshold=threshold)
+    assert engine.calls == []

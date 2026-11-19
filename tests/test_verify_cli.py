@@ -1,5 +1,6 @@
 """``cachelens verify`` (CAC-52), run against a scripted engine: no server, no network."""
 
+import http.client
 import json
 import subprocess
 from typing import ClassVar
@@ -250,3 +251,54 @@ def test_a_failing_restart_command_is_an_error(monkeypatch):
     monkeypatch.setattr(cli.subprocess, "run", fail)
     with pytest.raises(subprocess.CalledProcessError):
         cli._restarter("false", "http://h:1", 1)()
+
+
+# --- Marc's review of #47: fail on unwritable paths before the replay; name engine errors ---
+
+
+@pytest.mark.parametrize("option", ["--output", "--evidence"])
+def test_a_missing_output_directory_fails_before_the_replay(trace, tmp_path, option, engine):
+    output = tmp_path / "o.json"
+    run = _run(trace, output, option, str(tmp_path / "no-such-dir" / "file.json"))
+    assert run.exit_code == 2
+    assert engine.made == []
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("option", ["--output", "--evidence"])
+def test_an_output_that_is_a_directory_fails_before_the_replay(trace, tmp_path, option, engine):
+    run = _run(trace, tmp_path / "o.json", option, str(tmp_path))
+    assert run.exit_code == 2
+    assert engine.made == []
+
+
+def test_evidence_is_written_before_the_result(trace, tmp_path, monkeypatch):
+    written = []
+    write_text = cli.Path.write_text
+
+    def record(self, *args, **kwargs):
+        written.append(self.name)
+        return write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(cli.Path, "write_text", record)
+    run = _run(trace, tmp_path / "o.json", "--evidence", str(tmp_path / "e.json"))
+    assert run.exit_code == 0, run.output
+    assert written == ["e.json", "o.json"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("incomplete SSE response: need a generated token, usage, and DONE"),
+        http.client.IncompleteRead(b"partial"),
+        subprocess.CalledProcessError(1, ["docker", "restart", "x"]),
+    ],
+)
+def test_engine_errors_mid_replay_are_replay_failures(trace, tmp_path, monkeypatch, error):
+    monkeypatch.setattr(ScriptedEngine, "fail", error)
+    output = tmp_path / "o.json"
+    run = _run(trace, output)
+    assert run.exit_code == 1 and isinstance(run.exception, SystemExit)
+    assert "replay failed" in run.output and type(error).__name__ in run.output
+    assert "verify stopped" not in run.output
+    assert not output.exists()

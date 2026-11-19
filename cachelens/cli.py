@@ -1,5 +1,6 @@
 """Command-line entry point. Subcommands are added as the analysis core lands."""
 
+import http.client
 import json
 import os
 import shlex
@@ -384,6 +385,12 @@ def verify(
             raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
     if evidence is not None and _same_file(evidence, output):
         raise typer.BadParameter("must differ from --output", param_hint="'--evidence'")
+    # A replay takes minutes of restarts; a path that can't be written must fail before it.
+    for path, hint in ((output, "'--output'"), (evidence, "'--evidence'")):
+        if path is not None and (path.is_dir() or not path.parent.is_dir()):
+            raise typer.BadParameter(
+                f"{path} must be a file in an existing directory", param_hint=hint
+            )
     try:
         records = read_jsonl(trace)
     except ValueError as exc:
@@ -408,13 +415,18 @@ def verify(
     )
     try:
         outcome = run_verify(
-            records, engine, config=config, renderer=renderer, trials=trials, threshold=threshold
+            records,
+            _GuardedEngine(engine),
+            config=config,
+            renderer=renderer,
+            trials=trials,
+            threshold=threshold,
         )
+    except _ReplayFailed as exc:
+        typer.echo(f"replay failed: {exc}; nothing was measured and nothing was written", err=True)
+        raise typer.Exit(1) from None
     except ValueError as exc:  # nothing to verify, or an engine that differs from the analysis
         typer.echo(f"verify stopped: {exc}", err=True)
-        raise typer.Exit(1) from None
-    except (OSError, subprocess.CalledProcessError) as exc:  # includes timeouts
-        typer.echo(f"replay failed: {exc}; nothing was measured and nothing was written", err=True)
         raise typer.Exit(1) from None
     res = outcome.result
     typer.echo(_summary(res))
@@ -422,11 +434,34 @@ def verify(
         typer.echo("the replay was not a measurement, so no verification was written", err=True)
         raise typer.Exit(1)
     typer.echo(_verification_summary(res.verification))
-    output.write_text(res.model_dump_json(indent=2) + "\n")
-    typer.echo(f"wrote {output}")
+    # Evidence first: if a write fails, there is never a verified result without its evidence.
     if evidence is not None:
         evidence.write_text(json.dumps(engine.evidence, indent=2) + "\n")
         typer.echo(f"wrote {evidence}")
+    output.write_text(res.model_dump_json(indent=2) + "\n")
+    typer.echo(f"wrote {output}")
+
+
+class _ReplayFailed(Exception):
+    """The engine failed mid-replay, as opposed to verify declining to run."""
+
+
+class _GuardedEngine:
+    """Turns whatever the engine raises (transport, bad stream, bad metric) into one error."""
+
+    def __init__(self, engine) -> None:
+        self.engine = engine
+
+    def replay(self, requests, *, variant, trials):
+        try:
+            return self.engine.replay(requests, variant=variant, trials=trials)
+        except (
+            OSError,  # includes timeouts
+            ValueError,  # incomplete SSE, a bad metric, a counter drop, an invalid result
+            http.client.HTTPException,
+            subprocess.CalledProcessError,
+        ) as exc:
+            raise _ReplayFailed(f"{type(exc).__name__}: {exc}") from exc
 
 
 def _restarter(command: str, url: str, timeout_s: float) -> Callable[[], None]:

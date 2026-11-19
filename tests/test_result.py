@@ -32,7 +32,7 @@ def test_schema_path_is_in_repo():
 
 
 # Models whose numbers are configuration or positions in a prompt, not measurements.
-STRUCTURAL_MODELS = {"RunMetadata", "Divergence", "EvidenceSpan", "PlanStep"}
+STRUCTURAL_MODELS = {"RunMetadata", "Divergence", "EvidenceSpan", "PlanStep", "EngineIdentity"}
 
 
 def _numeric_stat_models(schema: dict) -> dict[str, dict]:
@@ -147,9 +147,9 @@ def _example() -> dict:
     return json.loads(EXAMPLE_PATH.read_text())
 
 
-def test_schema_version_is_0_2_0():
-    assert SCHEMA_VERSION == "0.2.0"
-    assert _example()["metadata"]["schema_version"] == "0.2.0"
+def test_schema_version_is_0_3_0():
+    assert SCHEMA_VERSION == "0.3.0"
+    assert _example()["metadata"]["schema_version"] == "0.3.0"
 
 
 def test_example_exercises_every_v0_2_field():
@@ -376,3 +376,164 @@ def test_overall_after_exists_exactly_when_a_step_was_applied():
     no_projection["cost_estimate"]["input_cost_after_usd"] = None
     with pytest.raises(ValidationError, match="overall_after"):
         AnalysisResult.model_validate(no_projection)  # a step was applied but nothing projected
+
+
+# --- v0.3.0: verification (measured replay, agreement, simulation gap) -----------
+
+
+def _with_verification(mutate) -> dict:
+    """The example, with ``mutate`` applied to its verification block."""
+    example = _example()
+    mutate(example["verification"])
+    return example
+
+
+def test_example_exercises_verification():
+    v = AnalysisResult.model_validate(_example()).verification
+    assert v is not None
+    assert v.provenance == v.original.provenance == v.agreement.provenance == "measured"
+    assert v.original.stats.provenance == v.recommended.stats.provenance == "measured"
+    assert v.simulation_gap.original.simulated.provenance == "simulated"
+    assert v.agreement.templates[0].win
+
+
+def test_verification_is_optional():
+    example = _example()
+    del example["verification"]
+    example["metadata"]["provenance"].remove("measured")
+    assert AnalysisResult.model_validate(example).verification is None
+
+
+@pytest.mark.parametrize("label", ["fixture", "simulated", "estimated"])
+def test_verification_is_only_ever_measured(label):
+    """A fixture replay has no place in the contract; there is no label for it."""
+    for path in ((), ("original",), ("agreement",), ("agreement", "templates", 0)):
+
+        def relabel(v, path=path):
+            for key in path:
+                v = v[key]
+            v["provenance"] = label
+
+        with pytest.raises(ValidationError, match="provenance"):
+            AnalysisResult.model_validate(_with_verification(relabel))
+    schema = json.loads(schema_json())
+    assert schema["$defs"]["Verification"]["properties"]["provenance"]["const"] == "measured"
+
+
+def test_measured_stats_must_be_labeled_measured():
+    def relabel(v):
+        v["recommended"]["stats"]["provenance"] = "simulated"
+
+    with pytest.raises(ValidationError, match="measured"):
+        AnalysisResult.model_validate(_with_verification(relabel))
+
+
+def test_gap_simulation_must_be_labeled_simulated():
+    def relabel(v):
+        v["simulation_gap"]["original"]["simulated"]["provenance"] = "measured"
+
+    with pytest.raises(ValidationError, match="simulated"):
+        AnalysisResult.model_validate(_with_verification(relabel))
+
+
+def test_metadata_lists_measured_when_verification_is_present():
+    example = _example()
+    example["metadata"]["provenance"].remove("measured")
+    with pytest.raises(ValidationError, match="measured"):
+        AnalysisResult.model_validate(example)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("block_size", 32),
+        ("tokenizer_id", "other/tokenizer"),
+        ("chat_template_hash", "sha256:" + "0" * 64),
+    ],
+)
+def test_verification_engine_must_match_the_analysis(field, value):
+    def change(v):
+        v["engine"][field] = value
+
+    with pytest.raises(ValidationError, match=field):
+        AnalysisResult.model_validate(_with_verification(change))
+
+
+def test_engine_hash_matches_whatever_the_case_of_its_hex_digits():
+    def upper(v):
+        v["engine"]["chat_template_hash"] = "sha256:" + v["engine"]["chat_template_hash"][7:].upper()
+
+    assert AnalysisResult.model_validate(_with_verification(upper)).verification
+
+
+def test_verification_covers_every_analyzed_request():
+    def drop(v):
+        v["original"]["stats"].update(request_count=1, hit_count=0, hit_rate=0.0)
+
+    with pytest.raises(ValidationError, match="request"):
+        AnalysisResult.model_validate(_with_verification(drop))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"rate": 0.5, "agreed": 1},  # below the threshold
+        {"cached_tokens_recommended": 16},  # no measured cache gain
+    ],
+)
+def test_win_needs_agreement_and_a_measured_cache_gain(change):
+    def lose(v):
+        v["agreement"]["templates"][0].update(change)
+        v["agreement"]["overall_rate"] = v["agreement"]["templates"][0]["rate"]
+
+    with pytest.raises(ValidationError, match="win"):
+        AnalysisResult.model_validate(_with_verification(lose))
+
+
+def test_a_qualifying_template_must_be_marked_a_win():
+    def unmark(v):
+        v["agreement"]["templates"][0]["win"] = False
+
+    with pytest.raises(ValidationError, match="win"):
+        AnalysisResult.model_validate(_with_verification(unmark))
+
+
+def test_agreement_rate_must_match_its_counts():
+    def skew(v):
+        v["agreement"]["templates"][0]["rate"] = 0.99
+
+    with pytest.raises(ValidationError, match="rate"):
+        AnalysisResult.model_validate(_with_verification(skew))
+
+
+def test_agreement_must_name_known_templates_once():
+    def rename(v):
+        v["agreement"]["templates"][0]["template_id"] = "nope"
+
+    def repeat(v):
+        v["agreement"]["templates"].append(v["agreement"]["templates"][0])
+
+    for mutate in (rename, repeat):
+        with pytest.raises(ValidationError, match="template"):
+            AnalysisResult.model_validate(_with_verification(mutate))
+
+
+@pytest.mark.parametrize("field", ["flagged_request_ids", "prompt_mismatch_request_ids"])
+def test_gap_request_ids_must_be_analyzed_requests(field):
+    def add(v):
+        v["simulation_gap"]["recommended"][field] = ["ghost"]
+
+    with pytest.raises(ValidationError, match="ghost"):
+        AnalysisResult.model_validate(_with_verification(add))
+
+
+def test_ttft_and_trials_are_bounded():
+    def negative(v):
+        v["original"]["ttft_median_s"] = -0.1
+
+    def no_trials(v):
+        v["trials"] = 0
+
+    for mutate in (negative, no_trials):
+        with pytest.raises(ValidationError):
+            AnalysisResult.model_validate(_with_verification(mutate))

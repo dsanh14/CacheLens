@@ -1,16 +1,16 @@
 {
   "metadata": {
     "cachelens_version": "0.0.1",
-    "schema_version": "0.2.0",
+    "schema_version": "0.3.0",
     "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
-    "chat_template_hash": "sha256:0f3c",
+    "chat_template_hash": "sha256:0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c",
     "rule_set": "vllm",
     "block_size": 16,
     "cache_capacity_blocks": null,
     "config": {"recompute_last_token": true},
     "request_count": 2,
     "unmapped_segment_rate": 0.0,
-    "provenance": ["simulated", "estimated"]
+    "provenance": ["simulated", "estimated", "measured"]
   },
   "overall": {
     "provenance": "simulated",
@@ -156,5 +156,87 @@
     "cached_input_usd_per_mtok": 0.1,
     "input_cost_before_usd": 0.0000752,
     "input_cost_after_usd": 0.000056
+  },
+  "verification": {
+    "provenance": "measured",
+    "engine": {
+      "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+      "block_size": 16,
+      "chat_template_hash": "sha256:0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c0f3c"
+    },
+    "trials": 3,
+    "original": {
+      "provenance": "measured",
+      "stats": {
+        "provenance": "measured",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 16,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.08
+      },
+      "ttft_median_s": 1.84
+    },
+    "recommended": {
+      "provenance": "measured",
+      "stats": {
+        "provenance": "measured",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 80,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.4
+      },
+      "ttft_median_s": 1.21
+    },
+    "agreement": {
+      "provenance": "measured",
+      "threshold": 0.95,
+      "judge": "none",
+      "overall_rate": 1.0,
+      "templates": [
+        {
+          "provenance": "measured",
+          "template_id": "support-bot",
+          "request_count": 2,
+          "agreed": 2,
+          "rate": 1.0,
+          "cached_tokens_original": 16,
+          "cached_tokens_recommended": 80,
+          "win": true
+        }
+      ]
+    },
+    "simulation_gap": {
+      "original": {
+        "simulated": {
+        "provenance": "simulated",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 16,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.08
+      },
+        "flagged_request_ids": [],
+        "prompt_mismatch_request_ids": []
+      },
+      "recommended": {
+        "simulated": {
+        "provenance": "simulated",
+        "request_count": 2,
+        "prompt_tokens": 200,
+        "cached_tokens": 80,
+        "hit_count": 1,
+        "hit_rate": 0.5,
+        "cached_token_share": 0.4
+      },
+        "flagged_request_ids": [],
+        "prompt_mismatch_request_ids": []
+      }
+    }
   }
 }

@@ -96,6 +96,9 @@ def verify(
     judge: AgreementJudge | None = None,
 ) -> VerifyOutcome:
     """Analyze ``records``, replay both variants on ``engine``, and attach what was measured."""
+    # Checked here, not only in measure_agreement, so a bad value costs no replay.
+    if not 0 <= threshold <= 1:
+        raise ValueError(f"threshold must be between 0 and 1, got {threshold}")
     config = config or AnalysisConfig()
     renderer = renderer or Renderer(config.tokenizer_id)
     run = run_analysis(records, config, renderer)

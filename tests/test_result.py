@@ -589,3 +589,31 @@ def test_gap_lists_name_each_request_once(field):
 
     with pytest.raises(ValidationError, match="at most once"):
         AnalysisResult.model_validate(_with_verification(repeat))
+
+
+# --- Marc's review of #45: agreement and the gap cover every analyzed request ----
+
+
+def test_agreement_cannot_leave_a_template_out():
+    def drop(v):
+        v["agreement"].update(templates=[], overall_rate=None)
+
+    with pytest.raises(ValidationError, match="agreement must cover every analyzed request"):
+        AnalysisResult.model_validate(_with_verification(drop))
+
+
+def test_agreement_template_counts_must_match_its_requests():
+    def shrink(v):
+        v["agreement"]["templates"][0].update(request_count=1, agreed=1)
+
+    with pytest.raises(ValidationError, match="agreement must cover every analyzed request"):
+        AnalysisResult.model_validate(_with_verification(shrink))
+
+
+@pytest.mark.parametrize("variant", ["original", "recommended"])
+def test_gap_simulation_must_cover_every_analyzed_request(variant):
+    def inflate(v):
+        v["simulation_gap"][variant]["simulated"]["request_count"] = 7
+
+    with pytest.raises(ValidationError, match=f"simulation_gap.{variant}"):
+        AnalysisResult.model_validate(_with_verification(inflate))

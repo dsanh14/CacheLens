@@ -7,7 +7,7 @@ The report's verify section and the workflow that runs the command are Marc's ([
 
 ## Steps
 
-1. Analyze the records (`run_analysis`). If no recommendation applies a step, stop: there is nothing to verify, and nothing is replayed.
+1. Check `threshold` is between 0 and 1, then analyze the records (`run_analysis`). If no recommendation applies a step, stop: there is nothing to verify, and nothing is replayed.
 2. Replay the original requests through Contract 2's `replay()`, in the analysis's processing order.
 3. Refuse the engine if its block size differs from the analysis's. The error names the block size to analyze with.
 4. Compare the replay with the simulator (`compare.py`). This refuses a tokenizer or chat-template mismatch.
@@ -50,7 +50,7 @@ Acceptance criteria are the bullets above; the tests replace `VllmEngine` with a
 
 - `VllmEngine` reports the block size it was given; it doesn't read it from the server. A wrong `--block-size` shows up as flagged simulation gaps, not as an error.
 - This Mac has no Docker runtime, so the command has only run against a scripted engine. The first real run is the workflow in the [workflow request](../requests/verify-workflow.md).
-
+- The simulated side of the gap uses the analysis's `capacity_blocks` (unbounded by default), not the engine's real KV-cache capacity, which nothing exposes. If the engine evicts blocks, that shows up as flagged requests.
 - The engine's tokenizer `revision` is recorded but not checked ([request](../requests/renderer-revision.md)).
 - The real engine reports each request's token counts from its first trial; verify doesn't look at run-to-run variation.
 - The caller must analyze at the engine's block size. Verify doesn't re-run the analysis at a different block size by itself.

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -438,8 +439,22 @@ class AnalysisResult(_Model):
         agreed_on = [t.template_id for t in v.agreement.templates]
         if len(agreed_on) != len(set(agreed_on)) or not set(agreed_on) <= known:
             raise ValueError("agreement must name each known template at most once")
+        # Agreement gates `win`, so it has to cover the same requests the stats do.
+        per_template = Counter(r.template_id for r in self.requests)
+        if {t.template_id: t.request_count for t in v.agreement.templates} != per_template:
+            raise ValueError(
+                "agreement must cover every analyzed request: each template's request_count "
+                "must equal its number of requests, with no template left out"
+            )
         ids = {r.request_id for r in self.requests}
-        for gap in (v.simulation_gap.original, v.simulation_gap.recommended):
+        for name, gap in (
+            ("original", v.simulation_gap.original),
+            ("recommended", v.simulation_gap.recommended),
+        ):
+            if gap.simulated.request_count != len(self.requests):
+                raise ValueError(
+                    f"simulation_gap.{name}.simulated must cover every analyzed request"
+                )
             stray = set(gap.flagged_request_ids + gap.prompt_mismatch_request_ids) - ids
             if stray:
                 raise ValueError(f"simulation gap names unknown request(s): {sorted(stray)}")

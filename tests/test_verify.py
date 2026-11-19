@@ -196,7 +196,7 @@ def test_an_engine_that_differs_from_the_analysis_is_refused(run, renderer, engi
 
 def test_block_size_mismatch_is_refused_before_the_second_replay(run, renderer):
     engine = _engine(run, renderer, original={"block_size": 32}, recommended={"block_size": 32})
-    with pytest.raises(ValueError, match="--block-size 32|block_size=32"):
+    with pytest.raises(ValueError, match="block_size=32"):
         _verify(engine, renderer)
     assert [variant for variant, _ in engine.calls] == ["original"]
 

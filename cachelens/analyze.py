@@ -200,11 +200,28 @@ def _top_causes(misses: Sequence[Miss]) -> list[CauseSummary]:
     ]
 
 
+@dataclass(frozen=True)
+class AnalysisRun:
+    """An ``AnalysisResult`` with the requests behind it, for stages that replay them."""
+
+    result: AnalysisResult
+    analyzed: list[AnalyzedRequest]  # in processing order
+    restructured: tuple[RequestRecord, ...]  # the recommended prompts, aligned with ``analyzed``
+
+
 def analyze(
     records: Sequence[RequestRecord],
     config: AnalysisConfig | None = None,
     renderer: Renderer | None = None,
 ) -> AnalysisResult:
+    return run_analysis(records, config, renderer).result
+
+
+def run_analysis(
+    records: Sequence[RequestRecord],
+    config: AnalysisConfig | None = None,
+    renderer: Renderer | None = None,
+) -> AnalysisRun:
     config = config or AnalysisConfig()
     renderer = renderer or Renderer(config.tokenizer_id)
     if renderer.tokenizer_id != config.tokenizer_id:
@@ -247,7 +264,7 @@ def analyze(
 
     segments = [s for a in analyzed for s in a.rendered.segments]
     unmapped = sum(not s.mapped for s in segments)
-    return AnalysisResult(
+    result = AnalysisResult(
         metadata=RunMetadata(
             cachelens_version=cachelens.__version__,
             tokenizer_id=renderer.tokenizer_id,
@@ -291,3 +308,4 @@ def analyze(
             else None  # nothing was applied, so there is nothing to project
         ),
     )
+    return AnalysisRun(result, analyzed, restructuring.records)

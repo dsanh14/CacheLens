@@ -112,11 +112,14 @@ def verify(
             f"the engine's block size is {info.block_size} but the analysis used "
             f"{config.block_size}; analyze again with block_size={info.block_size}"
         )
-    original_gap = compare(originals, original, renderer, capacity_blocks=config.capacity_blocks)
+    # The gap simulation uses the analysis's cache settings, so its numbers match `overall`.
+    simulation = {
+        "capacity_blocks": config.capacity_blocks,
+        "recompute_last_token": config.recompute_last_token,
+    }
+    original_gap = compare(originals, original, renderer, **simulation)
     recommended = replay(run.restructured, engine, "recommended", trials)
-    recommended_gap = compare(
-        run.restructured, recommended, renderer, capacity_blocks=config.capacity_blocks
-    )
+    recommended_gap = compare(run.restructured, recommended, renderer, **simulation)
     agreement = measure_agreement(
         original, recommended, template_of, threshold=threshold, judge=judge
     )

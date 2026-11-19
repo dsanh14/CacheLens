@@ -9,6 +9,7 @@ from statistics import median
 import pytest
 from conftest import TINY_TOKENIZER
 
+import cachelens.verify
 from cachelens.analyze import AnalysisConfig, analyze, run_analysis
 from cachelens.replay import FakeReplayEngine, ReplayResult
 from cachelens.result import AnalysisResult
@@ -218,3 +219,20 @@ def test_nothing_is_replayed_when_no_step_applies(renderer, fault):
 def test_config_tokenizer_must_be_the_renderers(renderer):
     with pytest.raises(ValueError, match="tokenizer"):
         verify(_trace(), Scripted({}), config=AnalysisConfig(block_size=BLOCK), renderer=renderer)
+
+
+def test_the_gap_simulation_uses_the_analysis_cache_settings(run, renderer, monkeypatch):
+    seen = []
+
+    def spy(records, replay, renderer, **settings):
+        seen.append(settings)
+        return real(records, replay, renderer, **settings)
+
+    real = cachelens.verify.compare
+    monkeypatch.setattr(cachelens.verify, "compare", spy)
+    config = AnalysisConfig(
+        tokenizer_id=TINY_TOKENIZER, block_size=BLOCK, capacity_blocks=4096,
+        recompute_last_token=False,
+    )  # fmt: skip
+    verify(_trace(), _engine(run, renderer), config=config, renderer=renderer, trials=2)
+    assert seen == [{"capacity_blocks": 4096, "recompute_last_token": False}] * 2

@@ -42,14 +42,17 @@ def test_trace_has_exactly_one_fixable_fault(records, renderer, block_size):
     assert gain >= 0.5
 
 
-def test_trace_verifies_end_to_end_on_a_scripted_engine(records, renderer):
-    config = AnalysisConfig(tokenizer_id=TINY_TOKENIZER, block_size=BLOCK)
+@pytest.mark.parametrize("block_size", [BLOCK, 32])  # 32 is the gate container's block size
+def test_trace_verifies_end_to_end_on_a_scripted_engine(records, renderer, block_size):
+    config = AnalysisConfig(tokenizer_id=TINY_TOKENIZER, block_size=block_size)
     run = run_analysis(records, config, renderer)
     engine = Scripted({
-        "original": _replay([a.record for a in run.analyzed], renderer, "original"),
-        "recommended": _replay(run.restructured, renderer, "recommended"),
+        "original": _replay([a.record for a in run.analyzed], renderer, "original",
+                            block=block_size),
+        "recommended": _replay(run.restructured, renderer, "recommended", block=block_size),
     })  # fmt: skip
     v = verify(records, engine, config=config, renderer=renderer, trials=2).result.verification
     (template,) = v.agreement.templates
+    assert v.engine.block_size == block_size
     assert template.template_id == "harbor-support" and template.win
     assert v.recommended.stats.cached_token_share > v.original.stats.cached_token_share

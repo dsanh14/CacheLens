@@ -8,6 +8,7 @@ from cachelens.result import (
     SCHEMA_PATH,
     SCHEMA_VERSION,
     AnalysisResult,
+    BehaviorAgreement,
     CacheStats,
     CostEstimate,
     PlanStep,
@@ -556,3 +557,35 @@ def test_ttft_and_trials_are_bounded():
     for mutate in (negative, no_trials):
         with pytest.raises(ValidationError):
             AnalysisResult.model_validate(_with_verification(mutate))
+
+
+@pytest.mark.parametrize("overall", [0.0, None])
+def test_overall_rate_must_match_the_templates(overall):
+    def contradict(v):
+        v["agreement"]["overall_rate"] = overall
+
+    with pytest.raises(ValidationError, match="overall_rate"):
+        AnalysisResult.model_validate(_with_verification(contradict))
+
+
+def test_overall_rate_is_null_exactly_when_nothing_was_replayed():
+    def empty(v):
+        v["agreement"].update(templates=[], overall_rate=None)
+
+    def empty_with_rate(v):
+        v["agreement"].update(templates=[], overall_rate=1.0)
+
+    assert BehaviorAgreement.model_validate(_with_verification(empty)["verification"]["agreement"])
+    with pytest.raises(ValidationError, match="overall_rate"):
+        BehaviorAgreement.model_validate(
+            _with_verification(empty_with_rate)["verification"]["agreement"]
+        )
+
+
+@pytest.mark.parametrize("field", ["flagged_request_ids", "prompt_mismatch_request_ids"])
+def test_gap_lists_name_each_request_once(field):
+    def repeat(v):
+        v["simulation_gap"]["original"][field] = ["r1", "r1"]
+
+    with pytest.raises(ValidationError, match="at most once"):
+        AnalysisResult.model_validate(_with_verification(repeat))

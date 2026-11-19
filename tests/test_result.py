@@ -17,6 +17,7 @@ from cachelens.result import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "tests" / "fixtures" / "analysis-result.example.json"
+VERIFIED_PATH = EXAMPLE_PATH.with_name("analysis-result.verified.example.json")
 
 
 def test_committed_schema_matches_model():
@@ -83,8 +84,9 @@ def test_extra_fields_are_rejected():
         })  # fmt: skip
 
 
-def test_example_result_round_trips():
-    example = json.loads(EXAMPLE_PATH.read_text())
+@pytest.mark.parametrize("name", ["analysis-result.example", "analysis-result.verified.example"])
+def test_example_result_round_trips(name):
+    example = json.loads(EXAMPLE_PATH.with_name(f"{name}.json").read_text())
     result = AnalysisResult.model_validate(example)
     assert json.loads(result.model_dump_json()) == example
 
@@ -381,15 +383,21 @@ def test_overall_after_exists_exactly_when_a_step_was_applied():
 # --- v0.3.0: verification (measured replay, agreement, simulation gap) -----------
 
 
+def _verified() -> dict:
+    """The example plus a measured replay; the plain example stays unverified."""
+    return json.loads(VERIFIED_PATH.read_text())
+
+
 def _with_verification(mutate) -> dict:
     """The example, with ``mutate`` applied to its verification block."""
-    example = _example()
+    example = _verified()
     mutate(example["verification"])
     return example
 
 
 def test_example_exercises_verification():
-    v = AnalysisResult.model_validate(_example()).verification
+    assert AnalysisResult.model_validate(_example()).verification is None
+    v = AnalysisResult.model_validate(_verified()).verification
     assert v is not None
     assert v.provenance == v.original.provenance == v.agreement.provenance == "measured"
     assert v.original.stats.provenance == v.recommended.stats.provenance == "measured"
@@ -397,11 +405,12 @@ def test_example_exercises_verification():
     assert v.agreement.templates[0].win
 
 
-def test_verification_is_optional():
-    example = _example()
-    del example["verification"]
-    example["metadata"]["provenance"].remove("measured")
-    assert AnalysisResult.model_validate(example).verification is None
+def test_verified_example_differs_only_by_its_replay():
+    plain, verified = _example(), _verified()
+    verified["verification"] = None
+    verified["metadata"]["provenance"].remove("measured")
+    verified["metadata"]["chat_template_hash"] = plain["metadata"]["chat_template_hash"]
+    assert verified == plain
 
 
 @pytest.mark.parametrize("label", ["fixture", "simulated", "estimated"])
@@ -437,7 +446,7 @@ def test_gap_simulation_must_be_labeled_simulated():
 
 
 def test_metadata_lists_measured_when_verification_is_present():
-    example = _example()
+    example = _verified()
     example["metadata"]["provenance"].remove("measured")
     with pytest.raises(ValidationError, match="measured"):
         AnalysisResult.model_validate(example)
@@ -461,7 +470,9 @@ def test_verification_engine_must_match_the_analysis(field, value):
 
 def test_engine_hash_matches_whatever_the_case_of_its_hex_digits():
     def upper(v):
-        v["engine"]["chat_template_hash"] = "sha256:" + v["engine"]["chat_template_hash"][7:].upper()
+        v["engine"]["chat_template_hash"] = (
+            "sha256:" + v["engine"]["chat_template_hash"][7:].upper()
+        )
 
     assert AnalysisResult.model_validate(_with_verification(upper)).verification
 
@@ -504,6 +515,14 @@ def test_agreement_rate_must_match_its_counts():
 
     with pytest.raises(ValidationError, match="rate"):
         AnalysisResult.model_validate(_with_verification(skew))
+
+
+def test_agreed_cannot_exceed_the_request_count():
+    def inflate(v):
+        v["agreement"]["templates"][0]["agreed"] = 3
+
+    with pytest.raises(ValidationError, match="agreed"):
+        AnalysisResult.model_validate(_with_verification(inflate))
 
 
 def test_agreement_must_name_known_templates_once():

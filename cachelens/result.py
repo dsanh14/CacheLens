@@ -317,6 +317,14 @@ class BehaviorAgreement(_Model):
                     f"template {t.template_id!r}: win must be true exactly when rate meets "
                     "the threshold and the recommended prompts cached more tokens"
                 )
+        total = sum(t.request_count for t in self.templates)
+        agreed = sum(t.agreed for t in self.templates)
+        if (self.overall_rate is None) != (total == 0) or (
+            total and not math.isclose(self.overall_rate, agreed / total)
+        ):
+            raise ValueError(
+                "overall_rate must equal the templates' agreed / request_count (null when empty)"
+            )
         return self
 
 
@@ -335,6 +343,9 @@ class SimulationGap(_Model):
     def _simulation_is_simulated(self) -> SimulationGap:
         if self.simulated.provenance != "simulated":
             raise ValueError("the gap's simulation must be labeled 'simulated'")
+        for ids in (self.flagged_request_ids, self.prompt_mismatch_request_ids):
+            if len(ids) != len(set(ids)):
+                raise ValueError("a gap list names each request at most once")
         return self
 
 

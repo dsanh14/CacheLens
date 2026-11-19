@@ -387,10 +387,16 @@ def verify(
         raise typer.BadParameter("must differ from --output", param_hint="'--evidence'")
     # A replay takes minutes of restarts; a path that can't be written must fail before it.
     for path, hint in ((output, "'--output'"), (evidence, "'--evidence'")):
-        if path is not None and (path.is_dir() or not path.parent.is_dir()):
+        if path is None:
+            continue
+        if path.is_dir() or not path.parent.is_dir():
             raise typer.BadParameter(
                 f"{path} must be a file in an existing directory", param_hint=hint
             )
+        # An existing file is replaced in place; a new one needs a writable directory.
+        target = path if path.exists() else path.parent
+        if not os.access(target, os.W_OK):
+            raise typer.BadParameter(f"{target} is not writable", param_hint=hint)
     try:
         records = read_jsonl(trace)
     except ValueError as exc:
@@ -435,10 +441,16 @@ def verify(
         raise typer.Exit(1)
     typer.echo(_verification_summary(res.verification))
     # Evidence first: if a write fails, there is never a verified result without its evidence.
-    if evidence is not None:
-        evidence.write_text(json.dumps(engine.evidence, indent=2) + "\n")
-        typer.echo(f"wrote {evidence}")
-    output.write_text(res.model_dump_json(indent=2) + "\n")
+    try:
+        if evidence is not None:
+            evidence.write_text(json.dumps(engine.evidence, indent=2) + "\n")
+            typer.echo(f"wrote {evidence}")
+        output.write_text(res.model_dump_json(indent=2) + "\n")
+    except OSError as exc:  # the paths were writable before the replay; say so, no traceback
+        typer.echo(
+            f"could not save the result: {exc}; the summary above is all that remains", err=True
+        )
+        raise typer.Exit(1) from None
     typer.echo(f"wrote {output}")
 
 

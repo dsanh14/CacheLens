@@ -65,7 +65,7 @@ def test_report_force_still_refuses_input_aliases(analysis_file, tmp_path, kind)
     before = analysis_file.read_bytes()
     result = RUNNER.invoke(app, ["report", str(analysis_file), "-o", str(output), "--force"])
     assert result.exit_code == 2
-    assert "input analysis" in result.output
+    assert "input analysis" in " ".join(result.output.replace("│", " ").split())
     assert analysis_file.read_bytes() == before
 
 

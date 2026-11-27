@@ -20,7 +20,74 @@ Labels follow CLAUDE.md: **simulated** (the vLLM-rule simulator), **estimated fr
     --plan data/swe-smith/plan-b32.txt --price openai/gpt-5-mini --block-size 32
   ```
 
-- **Fetch note (2026-11-26).** The Hugging Face rows API returned HTTP 500 on every try for 4 of the 100 sampled rows (indices 1068, 1250, 1295 and 1569, all in `data/tool-00000-of-00008.parquet`), across four attempts 10 minutes apart. Those 4 rows were read from that parquet file at the pinned dataset commit instead. All 100 rows passed the `traj_id` and sha256 checks against [`sample.json`](../../scripts/swe_smith/sample.json), so the input is byte-for-byte the committed sample. If `fetch` fails the same way for you, that is the cause.
+- **Fetch note (2026-11-26).** The Hugging Face rows API returned HTTP 500 on every try for 4 of the 100 sampled rows (indices 1068, 1250, 1295 and 1569, all in `data/tool-00000-of-00008.parquet`), across four attempts 10 minutes apart. Those 4 rows were read from that parquet file at the pinned dataset commit instead. All 100 rows passed the `traj_id` and sha256 checks against [`sample.json`](../../scripts/swe_smith/sample.json). The digest is taken over each row's canonical JSON with the top-level keys sorted. `messages` is a JSON string, so the conversation itself, key order included, is hashed exactly. So the input has the same content as the committed sample, not necessarily the same bytes. If `fetch` fails the same way for you, use the fallback script below.
+
+  <details><summary>Fallback: rebuild the sample when the rows API fails on some rows</summary>
+
+  Save as `recover.py` **outside the repo**, download the shard, and run it from the repo root. `--with pyarrow` gives the run its own temporary environment, so the project gains no dependency.
+
+  ```sh
+  curl -L -o /tmp/tool-00000-of-00008.parquet \
+    https://huggingface.co/datasets/SWE-bench/SWE-smith-trajectories/resolve/08e109b4a59eaeebf80e4675cd125d42e7ac99a4/data/tool-00000-of-00008.parquet
+  uv run --with pyarrow python -I /path/to/recover.py . /tmp/tool-00000-of-00008.parquet data/swe-smith/rows.jsonl
+  ```
+
+  ```python
+  """Fetch the committed sample; rows the rows API 500s on come from the parquet shard.
+  Every row is checked against sample.json's traj_id and sha256."""
+
+  import http.client, json, sys, time, urllib.error
+  from functools import partial
+  from pathlib import Path
+
+  repo, shard, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3])
+  sys.path.insert(0, str(repo))
+  import pyarrow.parquet as pq
+  from scripts.swe_smith.fetch import _write_lines_atomically, fetch_row, http_get, row_digest
+
+
+  def get(url):  # 429s and dropped connections back off; a 500 falls back after 2 tries
+      tried_500 = False
+      for attempt in range(12):
+          try:
+              return partial(http_get, retries=1)(url)
+          except urllib.error.HTTPError as e:
+              if e.code == 429:
+                  time.sleep(min(60, 2 ** (attempt + 1)))
+              elif e.code >= 500 and not tried_500:
+                  tried_500 = True
+                  time.sleep(5)
+              else:
+                  raise
+          except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException):
+              time.sleep(min(60, 2 ** (attempt + 1)))
+      raise SystemExit(f"still failing: {url}")
+
+
+  sample = json.loads((repo / "scripts/swe_smith/sample.json").read_text())
+  table = pq.read_table(shard)  # tool-00000 holds rows 0-3012 of the tool split
+
+
+  def lines():
+      for entry in sample["rows"]:
+          idx = entry["row_idx"]
+          time.sleep(1.0)
+          try:
+              row = fetch_row(idx, get)
+          except urllib.error.HTTPError as e:
+              if e.code < 500 or idx >= table.num_rows:
+                  raise
+              row = table.slice(idx, 1).to_pylist()[0]
+              print(f"row {idx}: rows API {e.code}, taken from parquet")
+          assert row["traj_id"] == entry["traj_id"], idx
+          assert row_digest(row) == entry["sha256"], idx
+          yield json.dumps(row, ensure_ascii=False) + "\n"
+
+
+  _write_lines_atomically(out, lines())
+  ```
+
+  </details>
 - **Cost of the run:** block 16 took 108.7 s at 9.0 GB peak memory, block 32 took 98.9 s at 11.8 GB, on an Apple Silicon laptop with 36 GB of RAM. These are the CLI's own wall-clock and memory, not simulated numbers.
 
 ## The five metrics
@@ -44,7 +111,7 @@ The plan has 7 steps across 5 of the 6 templates, and **none is applied**:
 | Rule | Steps | Applied | Why not |
 | --- | --- | --- | --- |
 | `consolidate_template_variants` | 5 | 0 | The varying messages are assistant turns. In a conversation that grows by one turn per call, the versions are that growth, so there's nothing to consolidate. |
-| `move_retrieved_content_late` | 2 | 0 | The retrieved-looking messages (tool outputs) follow an assistant turn, and moving them would rewrite the conversation history. |
+| `move_retrieved_content_late` | 2 | 0 | The flagged messages (2, 4, 6, …) are assistant turns in every record that has them, which puts them in the conversation history. The restructurer won't move them, because that would rewrite the history. |
 
 That is the same at both block sizes. Before #31 collapsed one note per message into one per rule, it was 150 steps (`real-log.md`).
 
@@ -60,13 +127,13 @@ That is the same at both block sizes. Before #31 collapsed one note per message 
 
 ## Why TTFT and agreement aren't measured
 
-Both come only from a real replay (`cachelens verify`, CAC-49), and this log can't be replayed with the engine we have:
+Both need a real engine. `scripts/vllm_replay.py` (CAC-31, CI only, needs Docker) can already measure TTFT for the *original* prompts of a trace. A before/after TTFT and agreement need `cachelens verify` (CAC-49), which replays both variants. Neither works on this log with the engine we have:
 
-- **The verify stack isn't merged yet.** `cachelens verify` and Contract 3 v0.3.0's `verification` block are in #45–#48. On `main` there is no command that produces a measured number.
+- **The verify stack isn't merged yet.** `cachelens verify` and Contract 3 v0.3.0's `verification` block are in #45–#48. On `main`, nothing replays original and recommended prompts side by side.
 - **The only engine is vLLM 0.32.0 on CPU, capped at 1,024 tokens** (`--max-model-len 1024` in `verify-gate.yml`). SWE-smith prompts run from 342 to 141,919 tokens, with a median of 17,353 and a mean of 22,073. Only 36 of the 3,046 requests fit in 1,023 prompt tokens plus one generated token. All 36 are in three of the six templates (`auto-7f30e866a6`, `auto-855d91787a`, `auto-8633e3848b`).
 - **With no applied step, there's nothing to compare.** Agreement compares an original request's output with its recommended variant's, and TTFT before/after needs a recommended prompt that differs. With zero applied steps, every recommended request equals its original.
 
-A measured before/after exists only for the tiny synthetic verify fixture from CAC-53 (#48): 0 of 959 tokens cached in the original, 640 of 959 in the recommended version, simulated at block size 32. When verify is merged and run on an engine, its measured TTFT and agreement go in a separate row of this page, labeled as a synthetic fixture, not real traffic.
+A simulated before/after exists only for the tiny synthetic verify fixture from CAC-53 (#48): 0 of 959 tokens cached in the original, 640 of 959 in the recommended version, simulated at block size 32. Nothing about it is measured yet. When verify is merged and run on an engine, its measured TTFT and agreement go in a separate row of this page, labeled as a synthetic fixture, not real traffic.
 
 ## What would close the gap
 

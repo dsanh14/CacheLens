@@ -53,20 +53,20 @@ Labels follow CLAUDE.md: **simulated** (the vLLM-rule simulator), **estimated fr
 
 
   def get(url):  # 429s honor Retry-After, then back off; a 500 falls back after 2 tries
-      tried_500 = False
+      tried_500, wait = False, 0.0
       for attempt in range(12):
+          time.sleep(wait)  # waits only before a retry, never after the last try
           try:
               return partial(http_get, retries=1)(url)
           except urllib.error.HTTPError as e:
               if e.code == 429:
-                  time.sleep(_retry_after(e) or min(60, 2 ** (attempt + 1)))
+                  wait = _retry_after(e) or min(60, 2 ** (attempt + 1))
               elif e.code >= 500 and not tried_500:
-                  tried_500 = True
-                  time.sleep(5)
+                  tried_500, wait = True, 5.0
               else:
                   raise
           except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException):
-              time.sleep(min(60, 2 ** (attempt + 1)))
+              wait = min(60, 2 ** (attempt + 1))
       raise SystemExit(f"still failing: {url}")
 
 

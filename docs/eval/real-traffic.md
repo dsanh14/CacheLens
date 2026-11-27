@@ -43,17 +43,23 @@ Labels follow CLAUDE.md: **simulated** (the vLLM-rule simulator), **estimated fr
   repo, shard, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3])
   sys.path.insert(0, str(repo))
   import pyarrow.parquet as pq
-  from scripts.swe_smith.fetch import _write_lines_atomically, fetch_row, http_get, row_digest
+  from scripts.swe_smith.fetch import (
+      _retry_after,
+      _write_lines_atomically,
+      fetch_row,
+      http_get,
+      row_digest,
+  )
 
 
-  def get(url):  # 429s and dropped connections back off; a 500 falls back after 2 tries
+  def get(url):  # 429s honor Retry-After, then back off; a 500 falls back after 2 tries
       tried_500 = False
       for attempt in range(12):
           try:
               return partial(http_get, retries=1)(url)
           except urllib.error.HTTPError as e:
               if e.code == 429:
-                  time.sleep(min(60, 2 ** (attempt + 1)))
+                  time.sleep(_retry_after(e) or min(60, 2 ** (attempt + 1)))
               elif e.code >= 500 and not tried_500:
                   tried_500 = True
                   time.sleep(5)

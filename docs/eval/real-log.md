@@ -57,7 +57,7 @@ The same 100 trajectories, re-run on `main` at `3f4a83f` after the classifier (C
 
 **What this does and doesn't show.** It shows the pipeline runs end to end on a log we didn't generate, and that grouping, simulation and cost estimation hold up. It does not show classifier accuracy, because no hand-labeled misses exist for this log. The synthetic 1.000 score does not carry over.
 
-Follow-ups, none done: collapse refused steps into one line per template, label append-only growth instead of `unknown`, and hand-label a held-out set.
+Follow-ups: collapse refused steps into one line per template (done in #31; the plan is now 7 steps), label append-only growth instead of `unknown`, and hand-label a held-out set. The five demo metrics, before and after, are in [`real-traffic.md`](real-traffic.md) (re-run 2026-11-26).
 
 ## Findings (2026-10-25, before the classifier and the renderer fix)
 

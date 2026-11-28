@@ -135,11 +135,11 @@ That is the same at both block sizes. Before #31 collapsed one note per message 
 
 Both need a real engine. `scripts/vllm_replay.py` (CAC-31, CI only, needs Docker) can already measure TTFT for the *original* prompts of a trace. A before/after TTFT and agreement need `cachelens verify` (CAC-49), which replays both variants. Neither works on this log with the engine we have:
 
-- **The verify stack isn't merged yet.** `cachelens verify` and Contract 3 v0.3.0's `verification` block are in #45–#48. On `main`, nothing replays original and recommended prompts side by side.
-- **The only engine is vLLM 0.32.0 on CPU, capped at 1,024 tokens** (`--max-model-len 1024` in `verify-gate.yml`). SWE-smith prompts run from 342 to 141,919 tokens, with a median of 17,353 and a mean of 22,073. Only 36 of the 3,046 requests fit in 1,023 prompt tokens plus one generated token. All 36 are in three of the six templates (`auto-7f30e866a6`, `auto-855d91787a`, `auto-8633e3848b`).
+- **Verify wasn't merged when this ran.** The run used `main` at `73b862f`, before `cachelens verify` and Contract 3 v0.3.0's `verification` block landed in #45–#48. Nothing on that `main` replayed original and recommended prompts side by side.
+- **The only engine is vLLM 0.32.0 on CPU, capped at 1,024 tokens** (`--max-model-len 1024` in `verify-gate.yml`). `cachelens verify` asks for 32 generated tokens (`max_tokens: 32` in `cachelens/vllm.py`), and vLLM rejects a request whose prompt plus `max_tokens` exceeds the cap, so a prompt can have at most 992 tokens. SWE-smith prompts run from 342 to 141,919 tokens, with a median of 17,353 and a mean of 22,073. Only 35 of the 3,046 requests fit, all in two of the six templates (`auto-8633e3848b`: 26, `auto-7f30e866a6`: 9).
 - **With no applied step, there's nothing to compare.** Agreement compares an original request's output with its recommended variant's, and TTFT before/after needs a recommended prompt that differs. With zero applied steps, every recommended request equals its original.
 
-A simulated before/after exists only for the tiny synthetic verify fixture from CAC-53 (#48): 0 of 959 tokens cached in the original, 640 of 959 in the recommended version, simulated at block size 32. Nothing about it is measured yet. When verify is merged and run on an engine, its measured TTFT and agreement go in a separate row of this page, labeled as a synthetic fixture, not real traffic.
+A simulated before/after exists only for the tiny synthetic verify fixture from CAC-53 (#48): 0 of 959 tokens cached in the original, 640 of 959 in the recommended version, simulated at block size 32. Nothing about it is measured yet. When verify runs on an engine (Marc's workflow, `docs/requests/verify-workflow.md`), its measured TTFT and agreement go in a separate row of this page, labeled as a synthetic fixture, not real traffic.
 
 ## What would close the gap
 

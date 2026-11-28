@@ -26,15 +26,18 @@ goal. The archived figures preserve the original branching and labels.
 | Interface | Purpose | Input → Output |
 | --- | --- | --- |
 | `cachelens analyze` | Simulate prefix-cache reuse, diagnose why prompts diverge, and recommend a fix | Request logs (JSONL, per `docs/log-schema`) and an optional prompt template → `report.html` and `report.json` |
-| `cachelens verify` | Replay original and recommended prompts against vLLM to confirm the gain | Recommended prompts and `--vllm-url` → measured cache hits, time to first token (TTFT), and behavior agreement |
+| `cachelens verify` | Replay original and recommended prompts against vLLM to confirm the gain | Request log (JSONL, positional), `--vllm-url`, `--revision`, `--block-size`, and `--restart-command` → an `AnalysisResult` with measured cached-token share, time to first token (TTFT), and behavior agreement |
 | `cachelens check` | Gate pull requests in CI through a GitHub Action | Report, baseline, and `--threshold` → exit 0 to pass, exit 1 if projected reuse drops |
 | `POST /v1/completions` (vLLM) | Replay each prompt for verify, streaming at temperature 0 | Prompt → token stream, timed to the first token |
 | `GET /metrics` (vLLM) | Read what the cache did during the replay | None → Prometheus counters for prefix-cache hits and queries |
 
-The original API diagram sketches `analyze --logs --template --out`,
-`verify --logs --recommended --vllm-url`, and
-`check --report --baseline --threshold`. These are design interfaces, not a
-claim that those commands/flags are already available.
+The shipped `analyze` and `verify` take the log as a positional argument and
+write with `-o`. `verify` has no `--recommended`: it builds the recommended prompts itself,
+because the plan depends on the engine's block size (see
+[`docs/specs/verify.md`](specs/verify.md)). The original API diagram sketched
+`analyze --logs --template --out`, `verify --logs --recommended --vllm-url`, and
+`check --report --baseline --threshold`; those were design interfaces, kept in
+the archived figure only.
 
 ## Technical Stack
 
@@ -112,3 +115,11 @@ current approvals. Current conventions/ownership remain in
 Branch protection still needs administrator verification in CAC-8. Follow the
 [backlog](backlog.md) and current contract docs for ticket-level acceptance.
 No planned tool or command is installed merely by importing this document.
+
+## Current implementation notes — Nov 18, 2026
+
+`verify` is implemented (CAC-49) as `cachelens verify TRACE -o OUT --vllm-url URL
+--revision REV --block-size N --restart-command CMD`. It has run only against a
+scripted engine so far; the first run on vLLM CPU is the workflow requested in
+[`docs/requests/verify-workflow.md`](requests/verify-workflow.md). The API table
+above now describes the shipped command.

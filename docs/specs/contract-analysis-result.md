@@ -1,6 +1,6 @@
 # Contract 3: `AnalysisResult` (v0.3.0, draft)
 
-**Status:** v0.3.0 proposed by Diego on 2026-11-18; Marc's sign-off is pending (see [Changes](#changes)). v0.2.0 was proposed by Diego on 2026-10-28 and signed off by Marc in his review on #23 (see [Changes](#changes)). No separate sign-off was recorded for v0.1.0; the v0.2.0 sign-off covers the whole shape.
+**Status:** v0.3.0 proposed by Diego on 2026-11-18 and signed off by Marc in his review on #45 on 2026-11-28 (see [Changes](#changes)). v0.2.0 was proposed by Diego on 2026-10-28 and signed off by Marc in his review on #23 (see [Changes](#changes)). No separate sign-off was recorded for v0.1.0; the v0.2.0 sign-off covers the whole shape.
 **Producer:** analysis core (`cachelens analyze`; `cachelens verify` for `verification`). **Consumer:** the HTML report.
 **Source of truth:** `cachelens/result.py`; JSON schema at `schemas/analysis-result.schema.json` (regenerate with `cachelens schema -o schemas/analysis-result.schema.json`). A test fails if the two drift.
 
@@ -84,4 +84,4 @@ Semver on `schema_version`. Additive optional fields â†’ minor; anything else â†
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-10-24 | First draft (CAC-46). | Diego; covered by the v0.2.0 sign-off |
 | 0.2.0 | 2026-10-28 | Adds optional `recommendations[]` (`Recommendation`, `PlanStep`), `overall_after`, and `cost_estimate` (`CostEstimate`) for the restructurer (CAC-26), re-simulation (CAC-27) and cost projection (CAC-29). Every v0.1.0 field is unchanged and the new fields default to empty or `null`, so a v0.1.0 result's data is valid in v0.2.0. The version check is exact, so a v0.1.0 payload is still rejected until its `schema_version` is updated. | Diego; Marc (approved on #23) |
-| 0.3.0 | 2026-11-18 | Adds optional `verification` (`Verification`, `EngineIdentity`, `MeasuredStats`, `BehaviorAgreement`, `TemplateAgreement`, `SimulationGaps`, `SimulationGap`) for Verify (CAC-50). Every v0.2.0 field is unchanged and `verification` defaults to `null`. Fixture replays are omitted, so `Provenance` is unchanged. The version check is exact, so a v0.2.0 payload is rejected until its `schema_version` is updated. | Diego (proposed); Marc pending |
+| 0.3.0 | 2026-11-18 | Adds optional `verification` (`Verification`, `EngineIdentity`, `MeasuredStats`, `BehaviorAgreement`, `TemplateAgreement`, `SimulationGaps`, `SimulationGap`) for Verify (CAC-50). Every v0.2.0 field is unchanged and `verification` defaults to `null`. Fixture replays are omitted, so `Provenance` is unchanged. The version check is exact, so a v0.2.0 payload is rejected until its `schema_version` is updated. | Diego; Marc (approved on #45) |

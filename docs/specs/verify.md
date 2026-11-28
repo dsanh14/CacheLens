@@ -48,6 +48,10 @@ Acceptance criteria are the bullets above; the tests replace `VllmEngine` with a
 
 `docs/spec.md` describes this command as shipped. Its original sketch (`verify --logs --recommended --vllm-url`) was dropped: the command takes the log positionally, like `analyze`, and builds the recommended prompts itself, because the plan depends on the engine's block size.
 
+## Fixture for the first real run (CAC-53)
+
+`tests/fixtures/verify-trace.jsonl` holds six short requests from one template with one fixable fault: a `Current time:` line at the top of the system prompt. `tests/test_verify_fixture.py` checks that it stays under the gate's model length, yields exactly one applied `move_dynamic_field_late` step, and verifies end to end on a scripted engine. The text is hand-written, not generated, so it uses no seed.
+
 ## Limits
 
 - `VllmEngine` reports the block size it was given; it doesn't read it from the server. A wrong `--block-size` shows up as flagged simulation gaps, not as an error.

@@ -18,13 +18,15 @@ uv run --no-sync cachelens verify "$TRACE" \
   --restart-command "docker restart cachelens-gate"
 ```
 
-**Proposed inputs:** `trace` (path in the repo, default a new tiny fixture) and `trials` (default 2).
+**Proposed inputs:** `trace` (path in the repo, default `tests/fixtures/verify-trace.jsonl`) and `trials` (default 2).
 
 **Things to know:**
 
 - The command restarts the container before every trial and waits for `/health`, as `scripts/vllm_replay.py` does. It runs 2 variants × `trials` restarts.
 - It exits 1 and writes nothing when no recommendation applies a step, when the engine differs from the analysis, or when the replay fails. The job should fail in those cases.
-- Keep the trace tiny. The gate's cold long request took 60–80 s on this runner. Diego will add a fixture trace of about ten short requests with one fixable fault once the workflow exists; the max model length is 1024 tokens.
+- Keep the trace tiny. The gate's cold long request took 60–80 s on this runner, and the max model length is 1024 tokens.
+- `tests/fixtures/verify-trace.jsonl` (CAC-53) is made for this run: six support-bot requests whose system prompt starts with a timestamp, so the one fix is to move that line late. With the Qwen tokenizer at block size 32 the prompts are 158–163 tokens. Simulated cached tokens are 0 of 959 for the original prompts and 640 of 959 (66.7%) for the recommended ones. Those two numbers are simulated; the run is what measures them.
+- At 2 trials that is 24 completions of up to 32 generated tokens, and 4 restarts.
 - `tests/fixtures/replay-trace.jsonl` has nothing to restructure, so it can't be the input.
 - A report step (`cachelens report gate-artifacts/verified.json`) can follow once the [report section](report-verify-section.md) exists.
 

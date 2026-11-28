@@ -79,6 +79,7 @@ def compare(
     renderer: Renderer,
     *,
     capacity_blocks: int | None = None,
+    recompute_last_token: bool = True,
 ) -> ComparisonReport:
     """Re-simulate ``records`` as the replay ran them and compare per request."""
     info = replay.engine_info
@@ -93,7 +94,11 @@ def compare(
     if [r.request_id for r in records] != [r.request_id for r in replay.requests]:
         raise ValueError("replay request IDs must match the records in the same order")
 
-    cache = VllmPrefixCache.from_engine_info(info.model_dump(), capacity_blocks=capacity_blocks)
+    cache = VllmPrefixCache.from_engine_info(
+        info.model_dump(),
+        capacity_blocks=capacity_blocks,
+        recompute_last_token=recompute_last_token,
+    )
     rows = []
     for record, measured in zip(records, replay.requests, strict=True):
         simulated = cache.process(renderer.render(record).token_ids, (record.model,))

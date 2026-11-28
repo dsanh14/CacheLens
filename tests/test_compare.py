@@ -183,3 +183,13 @@ def test_empty_replay_compares_to_nothing(renderer):
     assert report.requests == ()
     assert report.simulated_cached_share == report.measured_cached_share == 0.0
     assert report.flagged_count == report.prompt_mismatch_count == 0
+
+
+def test_recompute_last_token_setting_reaches_the_simulation(renderer):
+    """With one-token blocks every prompt is whole blocks, so the last token decides."""
+    twins = [_record("a", "same question?"), _record("b", "same question?")]
+    replay = _replay(twins, renderer, block_size=1)
+    tokens = replay.requests[1].prompt_tokens
+    default = compare(twins, replay, renderer).requests[1]
+    kept = compare(twins, replay, renderer, recompute_last_token=False).requests[1]
+    assert (default.cached_tokens_simulated, kept.cached_tokens_simulated) == (tokens - 1, tokens)

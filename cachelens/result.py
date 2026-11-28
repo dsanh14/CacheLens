@@ -12,14 +12,16 @@ simulated number can never be presented as measured.
 from __future__ import annotations
 
 import json
+import math
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SchemaVersion = Literal["0.2.0"]
-SCHEMA_VERSION: SchemaVersion = "0.2.0"
+SchemaVersion = Literal["0.3.0"]
+SCHEMA_VERSION: SchemaVersion = "0.3.0"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "analysis-result.schema.json"
 
 Provenance = Literal["simulated", "measured", "estimated"]
@@ -250,6 +252,124 @@ class CostEstimate(_Model):
     )
 
 
+class EngineIdentity(_Model):
+    """The replay engine that produced the measurements (Contract 2's ``engine_info``)."""
+
+    tokenizer_id: str = Field(min_length=1)
+    revision: str = Field(min_length=1)
+    block_size: int = Field(gt=0)
+    chat_template_hash: str = Field(pattern=r"^sha256:[0-9a-fA-F]{64}$")
+
+
+class MeasuredStats(_Model):
+    """What the replay measured for one variant. Render as "measured on vLLM CPU"."""
+
+    provenance: Literal["measured"]
+    stats: CacheStats
+    ttft_median_s: float = Field(
+        ge=0, description="Median over requests of each request's median time to first token."
+    )
+
+    @model_validator(mode="after")
+    def _stats_are_measured(self) -> MeasuredStats:
+        if self.stats.provenance != "measured":
+            raise ValueError("replay stats must be labeled 'measured'")
+        return self
+
+
+class TemplateAgreement(_Model):
+    provenance: Literal["measured"]
+    template_id: str
+    request_count: int = Field(gt=0)
+    agreed: int = Field(ge=0, description="Requests whose two outputs were equivalent.")
+    rate: float = Field(ge=0, le=1)
+    cached_tokens_original: int = Field(ge=0)
+    cached_tokens_recommended: int = Field(ge=0)
+    win: bool = Field(
+        description="rate meets the threshold and the recommended prompts cached more tokens."
+    )
+
+    @model_validator(mode="after")
+    def _rate_matches_counts(self) -> TemplateAgreement:
+        if self.agreed > self.request_count:
+            raise ValueError("agreed can't exceed request_count")
+        if not math.isclose(self.rate, self.agreed / self.request_count):
+            raise ValueError("rate must equal agreed / request_count")
+        return self
+
+
+class BehaviorAgreement(_Model):
+    """Whether the original and recommended prompts got equivalent outputs in the replay."""
+
+    provenance: Literal["measured"]
+    threshold: float = Field(ge=0, le=1)
+    judge: str = Field(min_length=1, description="'none' when no judge settled mismatches.")
+    overall_rate: float | None = Field(ge=0, le=1, description="None when nothing was replayed.")
+    templates: list[TemplateAgreement] = Field(description="Sorted by template id.")
+
+    @model_validator(mode="after")
+    def _win_follows_the_rule(self) -> BehaviorAgreement:
+        for t in self.templates:
+            earned = (
+                t.rate >= self.threshold and t.cached_tokens_recommended > t.cached_tokens_original
+            )
+            if t.win != earned:
+                raise ValueError(
+                    f"template {t.template_id!r}: win must be true exactly when rate meets "
+                    "the threshold and the recommended prompts cached more tokens"
+                )
+        total = sum(t.request_count for t in self.templates)
+        agreed = sum(t.agreed for t in self.templates)
+        if (self.overall_rate is None) != (total == 0) or (
+            total and not math.isclose(self.overall_rate, agreed / total)
+        ):
+            raise ValueError(
+                "overall_rate must equal the templates' agreed / request_count (null when empty)"
+            )
+        return self
+
+
+class SimulationGap(_Model):
+    """The simulator re-run the way the replay ran, beside what the replay measured."""
+
+    simulated: CacheStats
+    flagged_request_ids: list[str] = Field(
+        description="Measured and simulated cached tokens differ by more than one block."
+    )
+    prompt_mismatch_request_ids: list[str] = Field(
+        description="The engine and the renderer counted different prompt tokens."
+    )
+
+    @model_validator(mode="after")
+    def _simulation_is_simulated(self) -> SimulationGap:
+        if self.simulated.provenance != "simulated":
+            raise ValueError("the gap's simulation must be labeled 'simulated'")
+        for ids in (self.flagged_request_ids, self.prompt_mismatch_request_ids):
+            if len(ids) != len(set(ids)):
+                raise ValueError("a gap list names each request at most once")
+        return self
+
+
+class SimulationGaps(_Model):
+    original: SimulationGap
+    recommended: SimulationGap
+
+
+class Verification(_Model):
+    """A measured vLLM replay of the original and recommended prompts.
+
+    Only a measured replay is stored: a fixture replay never reaches this contract.
+    """
+
+    provenance: Literal["measured"]
+    engine: EngineIdentity
+    trials: int = Field(gt=0)
+    original: MeasuredStats
+    recommended: MeasuredStats
+    agreement: BehaviorAgreement
+    simulation_gap: SimulationGaps
+
+
 class AnalysisResult(_Model):
     metadata: RunMetadata
     overall: CacheStats
@@ -261,6 +381,9 @@ class AnalysisResult(_Model):
         default=None, description="Overall stats re-simulated with every applied step."
     )
     cost_estimate: CostEstimate | None = None
+    verification: Verification | None = Field(
+        default=None, description="Present only when a measured replay ran."
+    )
 
     @model_validator(mode="after")
     def _cross_references(self) -> AnalysisResult:
@@ -295,7 +418,46 @@ class AnalysisResult(_Model):
             )
         if self.cost_estimate is not None and "estimated" not in self.metadata.provenance:
             raise ValueError("metadata.provenance must list 'estimated' when a cost is present")
+        if self.verification is not None:
+            self._check_verification(self.verification, known)
         return self
+
+    def _check_verification(self, v: Verification, known: set[str]) -> None:
+        meta = self.metadata
+        if "measured" not in meta.provenance:
+            raise ValueError(
+                "metadata.provenance must list 'measured' when verification is present"
+            )
+        for field in ("tokenizer_id", "block_size"):
+            if getattr(v.engine, field) != getattr(meta, field):
+                raise ValueError(f"verification.engine.{field} must match the analysis metadata")
+        if v.engine.chat_template_hash.lower() != meta.chat_template_hash.lower():
+            raise ValueError("verification.engine.chat_template_hash must match the analysis's")
+        for name in ("original", "recommended"):
+            if getattr(v, name).stats.request_count != len(self.requests):
+                raise ValueError(f"verification.{name} must cover every analyzed request")
+        agreed_on = [t.template_id for t in v.agreement.templates]
+        if len(agreed_on) != len(set(agreed_on)) or not set(agreed_on) <= known:
+            raise ValueError("agreement must name each known template at most once")
+        # Agreement gates `win`, so it has to cover the same requests the stats do.
+        per_template = Counter(r.template_id for r in self.requests)
+        if {t.template_id: t.request_count for t in v.agreement.templates} != per_template:
+            raise ValueError(
+                "agreement must cover every analyzed request: each template's request_count "
+                "must equal its number of requests, with no template left out"
+            )
+        ids = {r.request_id for r in self.requests}
+        for name, gap in (
+            ("original", v.simulation_gap.original),
+            ("recommended", v.simulation_gap.recommended),
+        ):
+            if gap.simulated.request_count != len(self.requests):
+                raise ValueError(
+                    f"simulation_gap.{name}.simulated must cover every analyzed request"
+                )
+            stray = set(gap.flagged_request_ids + gap.prompt_mismatch_request_ids) - ids
+            if stray:
+                raise ValueError(f"simulation gap names unknown request(s): {sorted(stray)}")
 
 
 def schema_json() -> str:

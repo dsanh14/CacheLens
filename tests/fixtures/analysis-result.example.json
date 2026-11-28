@@ -1,7 +1,7 @@
 {
   "metadata": {
     "cachelens_version": "0.0.1",
-    "schema_version": "0.2.0",
+    "schema_version": "0.3.0",
     "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
     "chat_template_hash": "sha256:0f3c",
     "rule_set": "vllm",
@@ -156,5 +156,6 @@
     "cached_input_usd_per_mtok": 0.1,
     "input_cost_before_usd": 0.0000752,
     "input_cost_after_usd": 0.000056
-  }
+  },
+  "verification": null
 }

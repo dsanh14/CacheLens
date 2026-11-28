@@ -1,5 +1,59 @@
 {
   "$defs": {
+    "BehaviorAgreement": {
+      "additionalProperties": false,
+      "description": "Whether the original and recommended prompts got equivalent outputs in the replay.",
+      "properties": {
+        "provenance": {
+          "const": "measured",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "judge": {
+          "description": "'none' when no judge settled mismatches.",
+          "minLength": 1,
+          "title": "Judge",
+          "type": "string"
+        },
+        "overall_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when nothing was replayed.",
+          "title": "Overall Rate"
+        },
+        "templates": {
+          "description": "Sorted by template id.",
+          "items": {
+            "$ref": "#/$defs/TemplateAgreement"
+          },
+          "title": "Templates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "provenance",
+        "threshold",
+        "judge",
+        "overall_rate",
+        "templates"
+      ],
+      "title": "BehaviorAgreement",
+      "type": "object"
+    },
     "CacheStats": {
       "additionalProperties": false,
       "properties": {
@@ -249,6 +303,40 @@
       "title": "Divergence",
       "type": "object"
     },
+    "EngineIdentity": {
+      "additionalProperties": false,
+      "description": "The replay engine that produced the measurements (Contract 2's ``engine_info``).",
+      "properties": {
+        "tokenizer_id": {
+          "minLength": 1,
+          "title": "Tokenizer Id",
+          "type": "string"
+        },
+        "revision": {
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "block_size": {
+          "exclusiveMinimum": 0,
+          "title": "Block Size",
+          "type": "integer"
+        },
+        "chat_template_hash": {
+          "pattern": "^sha256:[0-9a-fA-F]{64}$",
+          "title": "Chat Template Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tokenizer_id",
+        "revision",
+        "block_size",
+        "chat_template_hash"
+      ],
+      "title": "EngineIdentity",
+      "type": "object"
+    },
     "Evidence": {
       "additionalProperties": false,
       "properties": {
@@ -326,6 +414,33 @@
         "excerpt"
       ],
       "title": "EvidenceSpan",
+      "type": "object"
+    },
+    "MeasuredStats": {
+      "additionalProperties": false,
+      "description": "What the replay measured for one variant. Render as \"measured on vLLM CPU\".",
+      "properties": {
+        "provenance": {
+          "const": "measured",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/CacheStats"
+        },
+        "ttft_median_s": {
+          "description": "Median over requests of each request's median time to first token.",
+          "minimum": 0,
+          "title": "Ttft Median S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "provenance",
+        "stats",
+        "ttft_median_s"
+      ],
+      "title": "MeasuredStats",
       "type": "object"
     },
     "Miss": {
@@ -610,8 +725,8 @@
           "type": "string"
         },
         "schema_version": {
-          "const": "0.2.0",
-          "default": "0.2.0",
+          "const": "0.3.0",
+          "default": "0.3.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -687,6 +802,113 @@
       "title": "RunMetadata",
       "type": "object"
     },
+    "SimulationGap": {
+      "additionalProperties": false,
+      "description": "The simulator re-run the way the replay ran, beside what the replay measured.",
+      "properties": {
+        "simulated": {
+          "$ref": "#/$defs/CacheStats"
+        },
+        "flagged_request_ids": {
+          "description": "Measured and simulated cached tokens differ by more than one block.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Flagged Request Ids",
+          "type": "array"
+        },
+        "prompt_mismatch_request_ids": {
+          "description": "The engine and the renderer counted different prompt tokens.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Prompt Mismatch Request Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "simulated",
+        "flagged_request_ids",
+        "prompt_mismatch_request_ids"
+      ],
+      "title": "SimulationGap",
+      "type": "object"
+    },
+    "SimulationGaps": {
+      "additionalProperties": false,
+      "properties": {
+        "original": {
+          "$ref": "#/$defs/SimulationGap"
+        },
+        "recommended": {
+          "$ref": "#/$defs/SimulationGap"
+        }
+      },
+      "required": [
+        "original",
+        "recommended"
+      ],
+      "title": "SimulationGaps",
+      "type": "object"
+    },
+    "TemplateAgreement": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "const": "measured",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "request_count": {
+          "exclusiveMinimum": 0,
+          "title": "Request Count",
+          "type": "integer"
+        },
+        "agreed": {
+          "description": "Requests whose two outputs were equivalent.",
+          "minimum": 0,
+          "title": "Agreed",
+          "type": "integer"
+        },
+        "rate": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Rate",
+          "type": "number"
+        },
+        "cached_tokens_original": {
+          "minimum": 0,
+          "title": "Cached Tokens Original",
+          "type": "integer"
+        },
+        "cached_tokens_recommended": {
+          "minimum": 0,
+          "title": "Cached Tokens Recommended",
+          "type": "integer"
+        },
+        "win": {
+          "description": "rate meets the threshold and the recommended prompts cached more tokens.",
+          "title": "Win",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provenance",
+        "template_id",
+        "request_count",
+        "agreed",
+        "rate",
+        "cached_tokens_original",
+        "cached_tokens_recommended",
+        "win"
+      ],
+      "title": "TemplateAgreement",
+      "type": "object"
+    },
     "TemplateSummary": {
       "additionalProperties": false,
       "properties": {
@@ -721,6 +943,48 @@
         "top_causes"
       ],
       "title": "TemplateSummary",
+      "type": "object"
+    },
+    "Verification": {
+      "additionalProperties": false,
+      "description": "A measured vLLM replay of the original and recommended prompts.\n\nOnly a measured replay is stored: a fixture replay never reaches this contract.",
+      "properties": {
+        "provenance": {
+          "const": "measured",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "engine": {
+          "$ref": "#/$defs/EngineIdentity"
+        },
+        "trials": {
+          "exclusiveMinimum": 0,
+          "title": "Trials",
+          "type": "integer"
+        },
+        "original": {
+          "$ref": "#/$defs/MeasuredStats"
+        },
+        "recommended": {
+          "$ref": "#/$defs/MeasuredStats"
+        },
+        "agreement": {
+          "$ref": "#/$defs/BehaviorAgreement"
+        },
+        "simulation_gap": {
+          "$ref": "#/$defs/SimulationGaps"
+        }
+      },
+      "required": [
+        "provenance",
+        "engine",
+        "trials",
+        "original",
+        "recommended",
+        "agreement",
+        "simulation_gap"
+      ],
+      "title": "Verification",
       "type": "object"
     }
   },
@@ -783,6 +1047,18 @@
         }
       ],
       "default": null
+    },
+    "verification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Verification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Present only when a measured replay ran."
     }
   },
   "required": [
@@ -794,5 +1070,5 @@
   ],
   "title": "AnalysisResult",
   "type": "object",
-  "$id": "https://github.com/dsanh14/CacheLens/schemas/analysis-result/0.2.0"
+  "$id": "https://github.com/dsanh14/CacheLens/schemas/analysis-result/0.3.0"
 }

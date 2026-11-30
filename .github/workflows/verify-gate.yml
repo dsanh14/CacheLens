@@ -11,6 +11,9 @@ on:
         description: Replays per variant
         type: number
         default: 2
+  # Nightly gate and fixture replay; verify stays manual to save runner minutes.
+  schedule:
+    - cron: "17 9 * * *"
   pull_request:
     paths:
       - cachelens/vllm.py
@@ -24,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vllm-gate-${{ github.event.pull_request.number || github.ref }}
+  group: vllm-gate-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 
 jobs:

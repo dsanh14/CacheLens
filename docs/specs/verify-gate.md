@@ -167,3 +167,16 @@ both trials, so the two disagreements come from the reordered prompt, not from
 run-to-run noise. One is a paraphrase ("typically takes" became "takes"); the
 other changes the answer about gift cards. The cache gain is real; the
 recommendation still changes behavior on this model.
+
+## Nightly run (CAC-34)
+
+The workflow also runs every night at 09:17 UTC on `main`: the gate and the
+`replay-trace.jsonl` replay, with the 45-minute limit. It skips the verify
+step, which stays manual: a verify run adds 2 × `trials` engine restarts, and
+this private repository's Actions minutes are limited. Each night's
+`gate-result.json`, `replay-result.json`, CPU description and server log are
+kept in that run's `vllm-cpu-gate` artifact for 30 days. GitHub emails a failed
+scheduled run to the person who last changed the `cron` line.
+
+Scheduled, manual and pull-request runs use separate concurrency groups, so a
+nightly run can't cancel a manual verify run on `main`, or the reverse.

@@ -123,11 +123,11 @@ Simulated numbers are a projection. To measure them, `verify` replays the origin
 
 ```sh
 uv run cachelens verify trace.jsonl -o verified.json \
-  --vllm-url http://127.0.0.1:8000 --revision <model revision> --block-size 32 \
+  --vllm-url http://127.0.0.1:8000 --revision 7ae557604adf67be50417f59c2c2f167def9a775 --block-size 32 \
   --restart-command "docker restart cachelens-gate" --trials 3
 ```
 
-`--vllm-url`, `--revision`, `--block-size` (the server's) and `--restart-command` are required. A recommendation counts as a win only when the recommended prompts cached more tokens and the outputs agree at least `--threshold` of the time (0.95 by default). The measured results land in the `verification` block of the `AnalysisResult`, labeled `measured`. It needs a running vLLM server, but no GPU: the official vLLM CPU image works ([gate results](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify-gate.md)). See [`docs/specs/verify.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify.md).
+`--vllm-url`, `--revision`, `--block-size` (the server's) and `--restart-command` are required. The revision shown is the one the CI gate pins for the default `Qwen/Qwen2.5-0.5B-Instruct` model. Use the revision your server was started with. A recommendation counts as a win only when the recommended prompts cached more tokens and the outputs agree at least `--threshold` of the time (0.95 by default). The measured results land in the `verification` block of the `AnalysisResult`, labeled `measured`. It needs a running vLLM server, but no GPU: the official vLLM CPU image works ([gate results](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify-gate.md)). See [`docs/specs/verify.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify.md).
 
 ## Evaluation
 

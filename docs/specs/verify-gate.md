@@ -145,3 +145,25 @@ when the engine differs from the analysis, or when the replay fails; the
 command writes nothing then. It runs only after the gate and the replay pass.
 Keep the trace small: the engine's max model length is 1,024 tokens and
 `verify` asks for 32 generated tokens per request.
+
+### First run — Nov 29, 2026
+
+[Run 46349345192](https://github.com/dsanh14/CacheLens/actions/runs/46349345192),
+dispatched on this branch with the defaults (`verify-trace.jsonl`, 2 trials).
+Verify took 251 seconds of the 11-minute job. All numbers are **measured on
+vLLM CPU** unless labeled simulated.
+
+| Metric | Original | Recommended |
+| --- | --- | --- |
+| Cached tokens | 0 / 959 (0.0%) | 640 / 959 (66.7%) |
+| Hit rate | 0 / 6 | 5 / 6 |
+| Median TTFT (2 trials, shared runner) | 0.64 s | 0.20 s |
+| Simulated cached tokens | 0 / 959 | 640 / 959 |
+| Requests flagged by the simulation gap | 0 | 0 |
+
+Behavior agreement was 4 of 6 (0.67) against a 0.95 threshold, so
+`harbor-support` is **not a win**. Each variant's output was identical across
+both trials, so the two disagreements come from the reordered prompt, not from
+run-to-run noise. One is a paraphrase ("typically takes" became "takes"); the
+other changes the answer about gift cards. The cache gain is real; the
+recommendation still changes behavior on this model.

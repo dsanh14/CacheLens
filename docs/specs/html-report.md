@@ -1,7 +1,7 @@
 # Offline HTML report
 
 `cachelens report RESULT_JSON -o REPORT_HTML` renders a saved Contract-3
-`AnalysisResult` (schema0.2.0) as one offline HTML file. Jinja2 is already a
+`AnalysisResult` (schema 0.3.0) as one offline HTML file. Jinja2 is already a
 runtime dependency; the packaged template includes its own CSS and requires
 no JavaScript, CDN, tokenizer download or model call.
 
@@ -54,3 +54,25 @@ is not a measured improvement or proof of behavior agreement. Optional input
 costs are labeled "estimated from published pricing", retain the source/date/rates,
 and price all requests at one selected rate. They use simulated reuse and exclude
 cache-write charges; the report describes a scenario, not a provider bill.
+
+## Verification (CAC-49)
+
+Answers the [report request](../requests/report-verify-section.md). When
+`verification` is null, the Verification section is one line saying the result
+was not verified and how to run `cachelens verify`; it shows no measured value.
+
+When present, the section is labeled "measured on vLLM CPU" and shows the
+engine's tokenizer, revision, block size and trials per variant. It shows both
+variants' measured cached-token share, hit rate and median TTFT. TTFT
+is described as wall-clock time over the trials on a shared CPU runner, not a
+benchmark.
+
+Agreement shows the overall rate ("not available" when null), threshold and
+judge. Each template's row puts its verdict ("Win" or "No win") in the same cell
+as its agreement rate and the threshold, so a win never appears without them,
+and its cached tokens original → recommended. The verdict is the second column
+so it stays visible without scrolling on a phone.
+
+The simulation gap lists, per variant, the simulated share next to the measured
+one with their own labels, then the number and ids of flagged and
+prompt-mismatch requests. Ids are autoescaped like all other input text.

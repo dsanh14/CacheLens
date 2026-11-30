@@ -2,7 +2,7 @@
 
 Reusable codification of the CAC21/25/30 session, not a verbatim historical prompt.
 
-Implement the requested report ticket from existing AnalysisResult0.2.0 data.
+Implement the requested report ticket from existing AnalysisResult 0.3.0 data.
 Use writing-plans → inline executing-plans → GOAT review until material findings
 are resolved. Keep plans local/uncommitted and changes concise; delegated routine
 approval does not record the teammate's contract sign-off or merge approval.

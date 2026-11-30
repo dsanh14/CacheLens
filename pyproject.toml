@@ -35,6 +35,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["cachelens"]
 
+# The sdist is public on PyPI: ship the package only, not the repo's course
+# docs, prompts, PDFs or CI config. Hatch adds pyproject, README and LICENSE.
+[tool.hatch.build.targets.sdist]
+only-include = ["cachelens"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

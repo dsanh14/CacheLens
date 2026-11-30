@@ -19,6 +19,33 @@ cachelens --help
 
 No API token is stored. The job exchanges a short-lived OIDC token with PyPI.
 
+## What gets uploaded
+
+Both files are public on PyPI for good, so they hold the package only:
+
+- **Wheel:** `cachelens/` with its packaged `templates/report.html` and
+  `pricing.toml`, plus metadata.
+- **Sdist:** `cachelens/`, `pyproject.toml`, `README.md`, `LICENSE` and
+  `PKG-INFO` (`only-include` in `pyproject.toml`). Course docs, prompts, the
+  source PDFs, tests and CI config stay out.
+
+After `uv build`, the workflow fails if the sdist holds any other path.
+
+## Before the first release
+
+Checked Nov 29, 2026: `twine check` passes on both files, and the wheel installs
+on Python 3.11 and runs `--version`, `synth`, `analyze` and `report`.
+
+- The `pypi` GitHub environment doesn't exist yet. The first release run would
+  create it with no protection, so an admin should create it first, with a
+  required reviewer and deployments limited to `v*` tags.
+- The repository is private. The PyPI page then can't link to it, and the
+  README's relative `docs/…` links don't resolve on PyPI. Decide whether the
+  repository goes public before the first upload; the README links can then
+  become absolute.
+- The README says CacheLens isn't on PyPI yet. Change the quickstart to
+  `pip install cachelens-cli` in the version-bump PR that precedes the tag.
+
 ## Releasing
 
 1. Bump the version with `uv version --bump patch` (or `minor`) and merge to `main`.

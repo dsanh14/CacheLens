@@ -28,4 +28,11 @@ jobs:
       - name: Check tag is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: uv build
+      - name: Check the sdist holds only the package
+        run: |
+          unexpected=$(tar -tzf dist/*.tar.gz | sed 's|^[^/]*/||' \
+            | grep -vxE '(PKG-INFO|pyproject\.toml|README\.md|LICENSE|\.gitignore|cachelens/.*)?' || true)
+          if [ -n "$unexpected" ]; then
+            echo "The sdist holds files outside the package:"; echo "$unexpected"; exit 1
+          fi
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

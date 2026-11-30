@@ -1,16 +1,20 @@
 # CacheLens
 
+[![CI](https://github.com/dsanh14/CacheLens/actions/workflows/ci.yml/badge.svg)](https://github.com/dsanh14/CacheLens/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/dsanh14/CacheLens/blob/main/LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+
 CacheLens is a command-line tool that reads LLM request logs and finds where prompt prefixes stop being reusable by a prefix cache. It explains why each miss happened, recommends a cache-friendlier prompt structure, and projects the improvement.
 
 Inference engines such as vLLM reuse the computed state of a prompt's shared prefix across requests. A timestamp at the top of a system prompt, retrieved documents placed before static instructions, or tools serialized in a different order each time can quietly break that reuse. CacheLens points at the exact place the prefix diverged and names the cause.
 
 It's a conventional developer tool, not an LLM product: it makes no model calls and needs no paid APIs or GPUs.
 
-> **Status:** in development. This is the CS146S (Stanford, Autumn 2026) final project by Diego Sanchez and Marc Bernardino. The alpha (Observe + Diagnose on synthetic and real logs) is written up in [`docs/alpha.md`](docs/alpha.md). See [`docs/backlog.md`](docs/backlog.md) for the plan.
+> **Status:** pre-1.0, under active development, so expect interface changes before 1.0. CacheLens is the CS146S (Stanford, Autumn 2026) final project by Diego Sanchez and Marc Bernardino. The alpha (Observe + Diagnose on synthetic and real logs) is written up in [`docs/alpha.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/alpha.md), and [`docs/backlog.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/backlog.md) has the plan.
 
 ## Quickstart
 
-CacheLens isn't on PyPI yet; it will be published as `cachelens-cli`. Until then, install it from GitHub (the repository is private, so this needs access to it), analyze a request log, and render the report:
+Install the CLI from GitHub, analyze a request log, and render the report:
 
 ```sh
 uv tool install git+https://github.com/dsanh14/CacheLens
@@ -18,7 +22,7 @@ cachelens analyze requests.jsonl -o result.json
 cachelens report result.json -o report.html
 ```
 
-`requests.jsonl` is your request log, one [Contract 1](docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
+`requests.jsonl` is your request log, one [Contract 1](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/contract-request-record.md) object per line. No log yet? `cachelens synth -o requests.jsonl` writes a synthetic one, which makes it four commands. The first `analyze` downloads the tokenizer from Hugging Face. Open `report.html` in a browser.
 
 ## How it works
 
@@ -36,9 +40,17 @@ Every number is labeled `simulated`, `measured` (replay only), or `estimated fro
 
 ## Install
 
-CacheLens isn't on PyPI yet. From a clone:
+CacheLens will be published on PyPI as `cachelens-cli`. Until the first release, install it from GitHub with either tool:
 
 ```sh
+uv tool install git+https://github.com/dsanh14/CacheLens
+pip install git+https://github.com/dsanh14/CacheLens
+```
+
+To work on it, install from a clone:
+
+```sh
+git clone https://github.com/dsanh14/CacheLens && cd CacheLens
 uv sync
 uv run cachelens --version
 ```
@@ -55,8 +67,6 @@ uv run cachelens analyze trace.jsonl -o result.json
 ```
 
 `synth` writes a fake app's request log plus a `trace.labels.jsonl` sidecar recording which fault was injected into each template. `analyze` writes the full `AnalysisResult` to `result.json` and prints a per-template summary:
-
-If you have the Jinja template that renders one of the logged messages, add `--template prompt.j2 --template-out prompt.recommended.j2`: the plan's moves are mapped onto the template and a reordered copy is proposed, with the diff printed. The input template is never modified, and when a step can't be mapped the reason is printed and the plan stands. Only literal text and `{{ variable }}` nodes are supported; see [`docs/specs/template-diff.md`](docs/specs/template-diff.md).
 
 ```text
 Prefix reuse (simulated, vLLM rules)
@@ -81,7 +91,9 @@ Options for `analyze`:
 
 The first run downloads the tokenizer (not the model) from Hugging Face. After that it's cached, and `HF_HUB_OFFLINE=1` works.
 
-To analyze your own logs, write one JSON object per request in the [Contract 1 format](docs/specs/contract-request-record.md), or convert a log of raw chat-completions request bodies (one per line) with `uv run cachelens ingest raw.jsonl -o trace.jsonl`. The output format is [Contract 3](docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
+If you have the Jinja template that renders one of the logged messages, add `--template prompt.j2 --template-out prompt.recommended.j2`: the plan's moves are mapped onto the template and a reordered copy is proposed, with the diff printed. The input template is never modified, and when a step can't be mapped the reason is printed and the plan stands. Only literal text and `{{ variable }}` nodes are supported; see [`docs/specs/template-diff.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/template-diff.md).
+
+To analyze your own logs, write one JSON object per request in the [Contract 1 format](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/contract-request-record.md), or convert a log of raw chat-completions request bodies (one per line) with `uv run cachelens ingest raw.jsonl -o trace.jsonl`. The output format is [Contract 3](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/contract-analysis-result.md), and `uv run cachelens schema` prints its JSON schema.
 
 ### Real logs
 
@@ -93,7 +105,7 @@ uv run python -m scripts.swe_smith.convert data/swe-smith/rows.jsonl data/swe-sm
 uv run cachelens analyze data/swe-smith/trace.jsonl -o data/swe-smith/result.json
 ```
 
-The fetch is about 52 MB and needs network access. The converted log is about 250 MB, and the analysis takes about 80 s and 8 GB of memory. Fetched and converted files go under `data/`, which git ignores. Results and caveats are in [`docs/eval/real-log.md`](docs/eval/real-log.md).
+The fetch is about 52 MB and needs network access. The converted log is about 250 MB, and the analysis takes about 80 s and 8 GB of memory. Fetched and converted files go under `data/`, which git ignores. Results and caveats are in [`docs/eval/real-log.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/real-log.md).
 
 ## Offline HTML report
 
@@ -103,22 +115,28 @@ Render saved analysis without rerunning tokenization or analysis:
 uv run cachelens report result.json -o report.html
 ```
 
-Open `report.html` in a browser. It contains overview and per-template statistics
-with provenance labels and top miss causes. Expand miss evidence to inspect
-rendered-prompt locations and excerpts. Recommendations include the plan,
-before/after simulated reuse and prompt diff; saved cost estimates show their
-pricing source and date. An existing report is kept
-unless you pass `--force`.
-See [report behavior](docs/specs/html-report.md).
+Open `report.html` in a browser. It shows overview and per-template statistics with provenance labels and the top miss causes. Expand a miss's evidence to see where in the rendered prompt it diverged, with an excerpt. Each recommendation shows the plan, simulated reuse before and after, and the prompt diff. Saved cost estimates show their pricing source and date. An existing report is kept unless you pass `--force`. See [report behavior](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/html-report.md).
+
+## Verify on a real engine (optional)
+
+Simulated numbers are a projection. To measure them, `verify` replays the original and recommended prompts on a vLLM server started with `--enable-prefix-caching`, restarting it before every trial so no replay starts with a warm cache, and checks that the outputs still agree:
+
+```sh
+uv run cachelens verify trace.jsonl -o verified.json \
+  --vllm-url http://127.0.0.1:8000 --revision <model revision> --block-size 32 \
+  --restart-command "docker restart cachelens-gate" --trials 3
+```
+
+`--vllm-url`, `--revision`, `--block-size` (the server's) and `--restart-command` are required. A recommendation counts as a win only when the recommended prompts cached more tokens and the outputs agree at least `--threshold` of the time (0.95 by default). The measured results land in the `verification` block of the `AnalysisResult`, labeled `measured`. It needs a running vLLM server, but no GPU: the official vLLM CPU image works ([gate results](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify-gate.md)). See [`docs/specs/verify.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify.md).
 
 ## Evaluation
 
-- **Miss classifier:** [`docs/eval/classifier.md`](docs/eval/classifier.md) reports per-class precision, recall and F1, plus confusion matrices, on held-out synthetic seeds. Regenerate it with `uv run python -m cachelens.eval.classifier --out docs/eval/classifier.md`.
-- **Real log:** [`docs/eval/real-log.md`](docs/eval/real-log.md) runs 100 SWE-smith agent trajectories (3,046 requests) end to end.
-- **Real traffic, before and after:** [`docs/eval/real-traffic.md`](docs/eval/real-traffic.md) reports the five demo metrics on that log. No recommendation applies to append-only agent traffic, and TTFT and agreement can't be measured on it yet.
-- **Speed:** [`docs/eval/benchmark.md`](docs/eval/benchmark.md) shows 10,000 synthetic requests (7.7M prompt tokens) analyzed in about 18 s on an Apple Silicon laptop, after the tokenizer loads.
+- **Miss classifier:** [`docs/eval/classifier.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/classifier.md) reports per-class precision, recall and F1, plus confusion matrices, on held-out synthetic seeds. Regenerate it with `uv run python -m cachelens.eval.classifier --out docs/eval/classifier.md`.
+- **Real log:** [`docs/eval/real-log.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/real-log.md) runs 100 SWE-smith agent trajectories (3,046 requests) end to end.
+- **Real traffic, before and after:** [`docs/eval/real-traffic.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/real-traffic.md) reports the five demo metrics on that log. No recommendation applies to append-only agent traffic, and TTFT and agreement can't be measured on it yet.
+- **Speed:** [`docs/eval/benchmark.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/benchmark.md) shows 10,000 synthetic requests (7.7M prompt tokens) analyzed in about 18 s on an Apple Silicon laptop, after the tokenizer loads.
 
-**Read the classifier numbers with care.** The classifier scores 1.000 on every synthetic class. That reflects a limitation of the benchmark, not real-world accuracy: each synthetic template carries exactly one clean fault, which is the case the rules were designed for. Inferred template groups also match the synthetic templates exactly, but that's circular, because the same person designed both. The real log is the first non-circular check, and grouping held up there. [`docs/specs/known-limits.md`](docs/specs/known-limits.md) explains both limits and what will replace them: a harder generator and a hand-labeled real log.
+**Read the classifier numbers with care.** The classifier scores 1.000 on every synthetic class. That reflects a limitation of the benchmark, not real-world accuracy: each synthetic template carries exactly one clean fault, which is the case the rules were designed for. Inferred template groups also match the synthetic templates exactly, but that's circular, because the same person designed both. The real log is the first non-circular check, and grouping held up there. [`docs/specs/known-limits.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/known-limits.md) explains both limits and what will replace them: a harder generator and a hand-labeled real log.
 
 ## Development
 
@@ -137,18 +155,18 @@ On macOS, `uv sync` can mark the venv's `.pth` files hidden. Python then skips t
 
 | Path | What's there |
 | --- | --- |
-| [`CLAUDE.md`](CLAUDE.md) | Conventions, invariants and ownership, for humans and coding agents |
-| [`docs/CONTEXT.md`](docs/CONTEXT.md) | Requirements brief, users, and delivery goals |
-| [`docs/spec.md`](docs/spec.md) | Supplied technical spec, original PDF/diagrams, and current implementation notes |
-| [`docs/ROLES.md`](docs/ROLES.md) | Ownership and contract handoffs |
-| [`docs/backlog.md`](docs/backlog.md) | The Linear backlog: projects, issues (CAC IDs), cycles |
-| [`docs/specs/`](docs/specs/) | Contracts and recorded design decisions |
-| [`docs/REFLECTION.md`](docs/REFLECTION.md) | Course log: what worked and what didn't when prompting AI tools, plus the AI review log |
-| [`prompts/`](prompts/) | Versioned prompts that drive Claude Code, with a changelog |
+| [`CLAUDE.md`](https://github.com/dsanh14/CacheLens/blob/main/CLAUDE.md) | Conventions, invariants and ownership, for humans and coding agents |
+| [`docs/CONTEXT.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/CONTEXT.md) | Requirements brief, users, and delivery goals |
+| [`docs/spec.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/spec.md) | Supplied technical spec, original PDF/diagrams, and current implementation notes |
+| [`docs/ROLES.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/ROLES.md) | Ownership and contract handoffs |
+| [`docs/backlog.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/backlog.md) | The Linear backlog: projects, issues (CAC IDs), cycles |
+| [`docs/specs/`](https://github.com/dsanh14/CacheLens/tree/main/docs/specs) | Contracts and recorded design decisions |
+| [`docs/REFLECTION.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/REFLECTION.md) | Course log: what worked and what didn't when prompting AI tools, plus the AI review log |
+| [`prompts/`](https://github.com/dsanh14/CacheLens/tree/main/prompts) | Versioned prompts that drive Claude Code, with a changelog |
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks and ownership. In short:
+Bug reports and questions are welcome as [GitHub issues](https://github.com/dsanh14/CacheLens/issues). See [`CONTRIBUTING.md`](https://github.com/dsanh14/CacheLens/blob/main/CONTRIBUTING.md) for setup, checks and ownership. In short, the two of us work like this:
 
 - One branch and PR per Linear issue. Name the branch after the issue, e.g. `CAC-14-feat-render`.
 - Use conventional commits, each ending with a `Linear: CAC-<id>` footer.
@@ -164,4 +182,4 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks and ownership. In sho
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](https://github.com/dsanh14/CacheLens/blob/main/LICENSE).

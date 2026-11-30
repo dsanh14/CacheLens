@@ -18,6 +18,7 @@ h1 { font-size: 2.5rem; line-height: 1.2; letter-spacing: -.045em; margin: 10px 
 h2 { font-size: 1.4rem; letter-spacing: -.025em; margin: 0 0 12px; }
 article { margin: 22px 0; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 h3 { font-size: 1.1rem; margin: 0; }
+#verification h3 { margin-top: 24px; }
 p { margin: 8px 0; }
 .muted, small { color: var(--muted); }
 .badge { display: inline-block; background: var(--soft); color: var(--accent);
@@ -83,7 +84,7 @@ dd { margin: 0 0 12px; }
   <p class="muted">Inspect reusable prefixes and their recorded miss causes.</p>
   <nav aria-label="Report sections"><a href="#overview">Overview</a>
     <a href="#templates">Templates</a><a href="#projection">Projection</a>
-    <a href="#recommendations">Recommendations</a>
+    <a href="#recommendations">Recommendations</a><a href="#verification">Verification</a>
     {% if result.cost_estimate is not none %}<a href="#cost">Cost</a>{% endif %}
     <a href="#evidence">Miss evidence</a><a href="#metadata">Run metadata</a></nav>
 </header>
@@ -165,6 +166,64 @@ dd { margin: 0 0 12px; }
     {% else %}<p class="muted">No prompt diff was recorded.</p>{% endif %}
   </article>
   {% else %}<p class="empty">No recommendations were recorded.</p>{% endfor %}
+</section>
+{% set v = result.verification %}
+<section class="panel" id="verification">
+  <div class="section-heading"><h2>Verification</h2>{% if v is not none %}{{ badge("measured on vLLM CPU") }}{% endif %}</div>
+  {% if v is none %}
+  <p class="empty">Not verified: no replay of the original and recommended prompts was recorded.
+    Run <code>cachelens verify</code> to replay them on vLLM.</p>
+  {% else %}
+  <p class="facts" id="verification-engine"><span>{{ v.engine.tokenizer_id }}</span>
+    <span>revision <code>{{ v.engine.revision }}</code></span>
+    <span>block size {{ v.engine.block_size }}</span>
+    <span>{{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} per variant</span></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Prompts</th><th scope="col">Cached-token share</th>
+      <th scope="col">Request hit rate</th><th scope="col">Median TTFT</th></tr></thead>
+    <tbody>{% for name, label in [("original", "Original"), ("recommended", "Recommended")] %}{% set m = v[name] %}
+      <tr id="verification-{{ name }}"><td><strong>{{ label }}</strong><br>{{ badge(m.stats.provenance) }}</td>
+        <td>{{ percent(m.stats.cached_token_share) }}<br>
+          <small>{{ m.stats.cached_tokens|thousands }} / {{ m.stats.prompt_tokens|thousands }} tokens</small></td>
+        <td>{{ percent(m.stats.hit_rate) }}<br><small>{{ m.stats.hit_count }} of {{ m.stats.request_count }} requests</small></td>
+        <td>{{ "%.2f"|format(m.ttft_median_s) }} s</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted" id="verification-ttft-note">TTFT is the median wall-clock time to first token over
+    {{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} on a shared CPU runner. It shows the direction of the change, not a benchmark.</p>
+  {% set agreement = v.agreement %}
+  <div id="verification-agreement">
+    <h3>Behavior agreement</h3>
+    <p>Overall: <strong>{% if agreement.overall_rate is not none %}{{ percent(agreement.overall_rate) }}{% else %}not available{% endif %}</strong>
+      · threshold {{ percent(agreement.threshold) }} · judge: {{ agreement.judge }} {{ badge(agreement.provenance) }}</p>
+    {% if agreement.templates %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Template</th><th scope="col">Verdict</th><th scope="col">Agreement</th>
+        <th scope="col">Cached tokens, original → recommended</th></tr></thead>
+      <tbody>{% for t in agreement.templates %}
+        <tr id="verification-template-{{ loop.index }}"><td><strong>{{ t.template_id }}</strong></td>
+          <td>{{ badge("Win" if t.win else "No win") }}<br>
+            <small>{{ percent(t.rate) }} agreement, threshold {{ percent(agreement.threshold) }}</small></td>
+          <td>{{ t.agreed }} of {{ t.request_count }} requests</td>
+          <td>{{ t.cached_tokens_original|thousands }} → {{ t.cached_tokens_recommended|thousands }} tokens</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="empty">No templates were replayed.</p>{% endif %}
+    <p class="muted">A template wins only when its agreement meets the threshold and its recommended
+      prompts cached more tokens. Agreement below the threshold means the recommended prompts changed the model's answers.</p>
+  </div>
+  <h3>Simulation gap</h3>
+  <p class="muted">Each variant's cached-token share, simulated the way the replay ran, next to what the replay
+    measured. A request is flagged when the two differ by more than one block, and is a prompt mismatch when the
+    engine and the renderer counted different prompt tokens.</p>
+  <ul>{% for name, label in [("original", "Original"), ("recommended", "Recommended")] %}{% set gap = v.simulation_gap[name] %}
+    <li id="gap-{{ name }}"><strong>{{ label }}</strong>:
+      simulated {{ percent(gap.simulated.cached_token_share) }} {{ badge(gap.simulated.provenance) }}
+      · measured {{ percent(v[name].stats.cached_token_share) }} {{ badge(v[name].stats.provenance) }}
+      · {{ gap.flagged_request_ids|length }} flagged{% if gap.flagged_request_ids %} ({{ gap.flagged_request_ids|join(", ") }}){% endif %}
+      · {{ gap.prompt_mismatch_request_ids|length }} {{ "prompt mismatch" if gap.prompt_mismatch_request_ids|length == 1 else "prompt mismatches" }}{% if gap.prompt_mismatch_request_ids %} ({{ gap.prompt_mismatch_request_ids|join(", ") }}){% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
 </section>
 {% if result.cost_estimate is not none %}{% set cost = result.cost_estimate %}
 <section class="panel" id="cost">

@@ -122,3 +122,26 @@ reuses at least one block. The tokenizer revision is not yet pinned
 ([request](../requests/renderer-revision.md)).
 The job limit rises from 25 to 45 minutes to cover the restarts; the gate's
 own pass criteria are unchanged.
+
+## Verify step (CAC-49)
+
+A manual run (`workflow_dispatch`) also runs `cachelens verify` after the
+replay step, on the same engine, and adds `verified.json` (the `AnalysisResult`
+with its `verification` block) and `verify-evidence.json` (every trial's raw
+measurements) to the `vllm-cpu-gate` artifact. Pull-request runs skip it.
+This answers the [workflow request](../requests/verify-workflow.md).
+
+```sh
+gh workflow run verify-gate.yml --ref <branch> -f trace=tests/fixtures/verify-trace.jsonl -f trials=2
+```
+
+Inputs: `trace` (a Contract-1 log in the repo, default
+`tests/fixtures/verify-trace.jsonl`) and `trials` (replays per variant, default
+2). The step passes the gate's pins: tokenizer `Qwen/Qwen2.5-0.5B-Instruct` at
+revision `7ae5576`, block size 32. The command restarts `cachelens-gate` before
+every trial, so a run is 2 × `trials` restarts; a dispatch's job limit is 75
+minutes instead of 45. The step fails when no recommendation applies a step,
+when the engine differs from the analysis, or when the replay fails; the
+command writes nothing then. It runs only after the gate and the replay pass.
+Keep the trace small: the engine's max model length is 1,024 tokens and
+`verify` asks for 32 generated tokens per request.

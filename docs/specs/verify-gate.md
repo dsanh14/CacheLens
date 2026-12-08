@@ -10,8 +10,10 @@ the below-block control reused zero. The earlier cold timeout and workload
 correction are documented below; timings remain dependent on the runner.
 
 This Mac has no Docker runtime; the separate GitHub Linux workflow supplies
-the actual CPU environment. It runs when the gate changes
-in a PR or by manual dispatch after merging; it is not a nightly benchmark.
+the actual CPU environment. It runs when the gate changes in a PR, on manual
+workflow dispatch, and nightly at 09:17 UTC on `main`. The nightly gate and
+fixture replay are regression checks, not a latency benchmark; full verify
+remains manual.
 
 ## Pinned environment
 
@@ -48,8 +50,8 @@ by its prompt length and the engine TTFT histogram count by one. Client TTFT
 is measured to the first nonempty SSE text, in seconds. Raw before/after
 metrics retain the engine TTFT histogram too. Metric publication is polled for
 up to 30 seconds; absent metrics, resets, or nonfinite values cannot pass.
-Streamed completions use a 300-second socket timeout. The CI job retains its
-25-minute overall limit; timeout errors still produce no cache verdict.
+Streamed completions use a 300-second socket timeout. The CI job allows 45 minutes for PR/nightly runs and 75 for manual dispatch;
+timeout errors still produce no cache verdict.
 
 ## Reproduce and inspect
 
@@ -105,7 +107,7 @@ timed out on its first streamed request after the engine started and accepted
 the request. No completed measurement was recorded. At Marc's request, increase
 the inference socket timeout from 120 to 300 seconds to allow more time on the
 shared CPU runner. Metrics polling, model/image pins, expected cache deltas,
-error classification and the 25-minute CI limit remain as specified above.
+error classification and the then-25-minute CI limit were unchanged by that correction.
 This budget increase does not establish the cause of the worker stall or stable
 latency; another timeout must still be reported as an error.
 
@@ -172,10 +174,12 @@ recommendation still changes behavior on this model.
 
 The workflow also runs every night at 09:17 UTC on `main`: the gate and the
 `replay-trace.jsonl` replay, with the 45-minute limit. It skips the verify
-step, which stays manual: a verify run adds 2 × `trials` engine restarts, and
-this private repository's Actions minutes are limited. Each night's
-`gate-result.json`, `replay-result.json`, CPU description and server log are
-kept in that run's `vllm-cpu-gate` artifact for 30 days. GitHub emails a failed
+step, which stays manual to bound nightly runtime: a verify run adds
+2 × `trials` engine restarts. Completed measurement steps write
+`gate-result.json` and `replay-result.json`; diagnostics and available results
+are uploaded to that run's `vllm-cpu-gate` artifact for 30 days even on failure.
+If the gate fails, the fixture replay is skipped and `replay-result.json` is
+absent; a failure must not be read as a complete replay. GitHub emails a failed
 scheduled run to the person who last changed the `cron` line.
 
 Scheduled, manual and pull-request runs use separate concurrency groups, so a

@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CacheLens · Prefix reuse report</title>
+<style>
+:root { color-scheme: light; --ink: #202a2d; --muted: #5e6b6d; --paper: #f5f4ef;
+        --line: #d9ded8; --accent: #176a5a; --soft: #e8f1e9; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+       font: 16px/1.6 system-ui, sans-serif; }
+main { max-width: 1120px; margin: auto; padding: 44px 28px 80px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 28px; }
+.eyebrow { font-size: .75rem; text-transform: uppercase; letter-spacing: .16em;
+           color: var(--accent); font-weight: 700; }
+h1 { font-size: 2.5rem; line-height: 1.2; letter-spacing: -.045em; margin: 10px 0; }
+h2 { font-size: 1.4rem; letter-spacing: -.025em; margin: 0 0 12px; }
+article { margin: 22px 0; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+h3 { font-size: 1.1rem; margin: 0; }
+#verification { overflow-wrap: anywhere; }
+#verification h3 { margin-top: 24px; }
+p { margin: 8px 0; }
+.muted, small { color: var(--muted); }
+.badge { display: inline-block; background: var(--soft); color: var(--accent);
+         border: 1px solid #c3d9c8; border-radius: 4px; font-size: .75rem;
+         line-height: 1.6; padding: 2px 8px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+           gap: 14px; margin: 20px 0 28px; }
+.metric, .panel { background: #fff; border: 1px solid var(--line);
+                  border-radius: 10px; padding: 22px; }
+.metric strong { display: block; font-size: 2rem; line-height: 1.4;
+                 font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.metric span { font-size: .85rem; color: var(--muted); }
+.panel { margin: 16px 0 26px; }
+.section-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: 13px 10px; border-bottom: 1px solid var(--line);
+         vertical-align: top; }
+th { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+th:first-child, td:first-child { padding-left: 0; }
+.bar { height: 6px; background: #e8ede7; border-radius: 4px; width: 140px;
+       max-width: 100%; margin-top: 7px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+nav { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 18px; }
+a { color: var(--accent); }
+details { border-top: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere; }
+summary { cursor: pointer; font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: .85rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f4f1;
+      border: 1px solid var(--line); padding: 16px; border-radius: 6px; font-size: .82rem; }
+.empty { padding: 20px 0; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: .8rem;
+         color: var(--muted); }
+code, dd { overflow-wrap: anywhere; }
+dt { font-weight: 600; }
+dd { margin: 0 0 12px; }
+@media (max-width: 700px) {
+  main { padding: 26px 16px 48px; }
+  h1 { font-size: 2rem; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .metric, .panel { padding: 16px; }
+  .metric strong { font-size: 1.7rem; }
+  .section-heading { align-items: flex-start; flex-direction: column; }
+  table { min-width: 580px; }
+}
+@media print {
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .panel { break-inside: avoid; }
+  nav { display: none; }
+  details::details-content { content-visibility: visible !important; display: block !important; }
+  a { color: inherit; }
+}
+</style>
+</head>
+<body>
+
+
+<main>
+<header>
+  <div class="eyebrow">CacheLens / offline analysis</div>
+  <h1>Prefix reuse report</h1>
+  <p class="muted">Inspect reusable prefixes and their recorded miss causes.</p>
+  <nav aria-label="Report sections"><a href="#overview">Overview</a>
+    <a href="#templates">Templates</a><a href="#projection">Projection</a>
+    <a href="#recommendations">Recommendations</a><a href="#verification">Verification</a>
+    <a href="#cost">Cost</a>
+    <a href="#evidence">Miss evidence</a><a href="#metadata">Run metadata</a></nav>
+</header>
+<section id="overview">
+  <div class="section-heading"><h2>Run overview</h2><span class="badge">simulated</span></div>
+  <div class="metrics">
+    <div class="metric"><span>Cached-token share</span>
+      <strong>30.9%</strong>
+      <small>4,848 of 15,668 prompt tokens</small></div>
+    <div class="metric"><span>Request hit rate</span>
+      <strong>62.5%</strong>
+      <small>15 of 24 requests</small></div>
+    <div class="metric"><span>Requests analyzed</span>
+      <strong>24</strong>
+      <small>Templates: 3</small></div>
+    <div class="metric"><span>Cache block size</span>
+      <strong>16</strong><small>tokens per block · configuration</small></div>
+  </div>
+</section>
+<section class="panel" id="templates">
+  <h2>Template breakdown</h2>
+  
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Template</th><th scope="col">Requests</th>
+      <th scope="col">Hit rate</th><th scope="col">Cached-token share</th>
+      <th scope="col">Top miss causes</th></tr></thead>
+    <tbody>
+      <tr id="template-1">
+        <td><strong>tmpl-00</strong><br>
+          <small>provided ID</small><br><span class="badge">simulated</span></td>
+        <td>5</td><td>80.0%</td>
+        <td>1.7%
+          <div class="bar" aria-hidden="true"><i style="width:1.7405493608920315%"></i></div>
+          <small>64 / 3,677 tokens</small></td>
+        <td>
+          <div>retrieval_placement · 2,784 tokens · misses: 4
+            <span class="badge">simulated</span></div>
+          
+          <div>cold_start · 704 tokens · misses: 1
+            <span class="badge">simulated</span></div>
+          </td>
+      </tr>
+      <tr id="template-2">
+        <td><strong>tmpl-01</strong><br>
+          <small>provided ID</small><br><span class="badge">simulated</span></td>
+        <td>8</td><td>87.5%</td>
+        <td>84.4%
+          <div class="bar" aria-hidden="true"><i style="width:84.4062947067239%"></i></div>
+          <small>4,720 / 5,592 tokens</small></td>
+        <td>
+          <div>cold_start · 672 tokens · misses: 1
+            <span class="badge">simulated</span></div>
+          </td>
+      </tr>
+      <tr id="template-3">
+        <td><strong>tmpl-02</strong><br>
+          <small>provided ID</small><br><span class="badge">simulated</span></td>
+        <td>11</td><td>36.4%</td>
+        <td>1.0%
+          <div class="bar" aria-hidden="true"><i style="width:1.0001562744178778%"></i></div>
+          <small>64 / 6,399 tokens</small></td>
+        <td>
+          <div>dynamic_field · 5,536 tokens · misses: 10
+            <span class="badge">simulated</span></div>
+          
+          <div>cold_start · 560 tokens · misses: 1
+            <span class="badge">simulated</span></div>
+          </td>
+      </tr>
+    </tbody>
+  </table></div>
+  
+</section>
+<section class="panel" id="projection">
+  <h2>Projected cache reuse</h2>
+  
+  <p id="projection-before">Before: <strong>30.9%</strong> cached-token share
+    (4,848 / 15,668 prompt tokens)
+    <span class="badge">simulated</span></p>
+  <p id="projection-after">After: <strong>77.5%</strong> cached-token share
+    (12,144 / 15,668 prompt tokens)
+    <span class="badge">simulated</span></p>
+  <p class="muted">After values come from re-simulated request copies. Behavior agreement is not established by this projection.</p>
+  
+</section>
+<section class="panel" id="recommendations">
+  <h2>Recommendations by template</h2>
+  
+  <article id="recommendation-1">
+    <h3>tmpl-00</h3>
+    <p>Before: <strong>1.7%</strong> cached-token share
+      (64 / 3,677 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <p>After: <strong>54.0%</strong> cached-token share
+      (1,984 / 3,677 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <ol>
+      <li><strong>move_retrieved_content_late</strong> · retrieval_placement
+        <span class="badge">Applied in simulation</span>
+        <span> · Message index 0</span>
+        <p>Move the retrieved content in message 0 (e.g. &#34;[Doc 21] Simple estimate clear method offer customer paymen…&#34;) to the start of the final user message, so everything before it stays the same across requests.</p></li>
+    </ol>
+    
+    <details><summary>Prompt diff · example request req-000000</summary>
+      <pre id="diff-1"><code>--- req-000000 (original)
++++ req-000000 (recommended)
+@@ -2,9 +2,2 @@
+ You are Meridian, an assistant for telecom support.
+-
+-Relevant documents:
+-[Doc 21] Simple estimate clear method offer customer payment record short total price step confirm. User list estimate email email issue limit data step verify correct. Local outline payment local short travel fee history. Tone document priority context default session review delivery. Status ticket schedule service date context require record delivery. Detail calendar schedule language rule booking simple format summary table order address.
+-
+-[Doc 13] Note booking priority review status priority fee local person fee secure booking friendly. Order shipment default order friendly step estimate travel fee. Track draft data track session offer window price clear follow check. Ticket search limit reply hotel file list policy date warranty record travel contact product.
+-
+-[Doc 2] Address schedule polite delivery number track clear source. Report policy ticket user file direct draft detail team schedule context warranty warranty step. Cancel search estimate data careful summary task require. Profile result billing default explain account history follow warranty follow balance team. Helpful account invoice number outline detail outline account explain change item. Issue field record careful update support customer ticket.
+ 
+@@ -28,2 +21,9 @@
+ &lt;|im_start|&gt;user
++Relevant documents:
++[Doc 21] Simple estimate clear method offer customer payment record short total price step confirm. User list estimate email email issue limit data step verify correct. Local outline payment local short travel fee history. Tone document priority context default session review delivery. Status ticket schedule service date context require record delivery. Detail calendar schedule language rule booking simple format summary table order address.
++
++[Doc 13] Note booking priority review status priority fee local person fee secure booking friendly. Order shipment default order friendly step estimate travel fee. Track draft data track session offer window price clear follow check. Ticket search limit reply hotel file list policy date warranty record travel contact product.
++
++[Doc 2] Address schedule polite delivery number track clear source. Report policy ticket user file direct draft detail team schedule context warranty warranty step. Cancel search estimate data careful summary task require. Profile result billing default explain account history follow warranty follow balance team. Helpful account invoice number outline detail outline account explain change item. Issue field record careful update support customer ticket.
++
+ I need help with order 754329?&lt;|im_end|&gt;
+</code></pre>
+    </details>
+    
+  </article>
+  
+  <article id="recommendation-2">
+    <h3>tmpl-02</h3>
+    <p>Before: <strong>1.0%</strong> cached-token share
+      (64 / 6,399 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <p>After: <strong>85.0%</strong> cached-token share
+      (5,440 / 6,399 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <ol>
+      <li><strong>move_dynamic_field_late</strong> · dynamic_field
+        <span class="badge">Applied in simulation</span>
+        <span> · Message index 0</span>
+        <p>Move the text that changes per request in message 0 (e.g. &#34;Session #57424&#34;) to the start of the final user message, so everything before it stays the same across requests.</p></li>
+    </ol>
+    
+    <details><summary>Prompt diff · example request req-000002</summary>
+      <pre id="diff-2"><code>--- req-000002 (original)
++++ req-000002 (recommended)
+@@ -2,3 +2,2 @@
+ You are Beacon, an assistant for home repair.
+-Session #57424
+ 
+@@ -22,2 +21,4 @@
+ &lt;|im_start|&gt;user
++Session #57424
++
+ Please update the address on order 793280?&lt;|im_end|&gt;
+</code></pre>
+    </details>
+    
+  </article>
+  
+</section>
+
+<section class="panel" id="verification">
+  <div class="section-heading"><h2>Verification</h2></div>
+  
+  <p class="empty">Not verified: no replay of the original and recommended prompts was recorded.
+    Run <code>cachelens verify</code> to replay them on vLLM.</p>
+  
+</section>
+
+<section class="panel" id="cost">
+  <div class="section-heading"><h2>Input cost scenario</h2><span class="badge">estimated from published pricing</span></div>
+  <p><strong>Before: $0.0028</strong><br>
+    
+    <strong>After: $0.0012</strong>
+    </p>
+  <p>openai/gpt-5-mini · as of 2026-10-28<br>Source: https://developers.openai.com/api/docs/pricing<br>
+    Rates per million input tokens: $0.25 uncached ·
+    $0.025 cached</p>
+  <p class="muted">Input tokens only, priced at one selected rate for every request.
+    Reuse follows simulated vllm rules; cache-write charges are excluded. This is a scenario, not a provider bill.</p>
+</section>
+
+<section class="panel" id="evidence">
+  <h2>Miss evidence</h2>
+  <p class="muted">Sorted by tokens lost, highest first. Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
+  
+  <details id="miss-1">
+    <summary>req-000011 · tmpl-00 · retrieval_placement ·
+      768 tokens lost <span class="badge">simulated</span></summary>
+    <p>768 reusable tokens lost · 16 cached of
+      784 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000009</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 98</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>retrieval_placement.varying_before_stable</strong></p>
+    <p>A long span that changes per request comes before text that is stable across the template; moving it later would let that text be reused.</p>
+    <ul>
+      <li>stable_tokens_after: 490</li><li>message_index: 0</li><li>varying_chars: 1744</li><li>group_size: 5</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000011 · characters [97, 1841)</p>
+      <pre><code>20] Correct service track require field product service clear follow. Issue hotel invoice local simple tone ticket note…</code></pre>
+    
+  </details>
+  
+  <details id="miss-2">
+    <summary>req-000000 · tmpl-00 · cold_start ·
+      704 tokens lost <span class="badge">simulated</span></summary>
+    <p>704 reusable tokens lost · 0 cached of
+      704 reusable prefix tokens.</p>
+    <p class="muted">No reference divergence recorded.</p>
+    <p><strong>cold_start.no_prior_request</strong></p>
+    <p>First request in this template group.</p>
+    
+    <p class="muted">No prompt excerpt was recorded.</p>
+  </details>
+  
+  <details id="miss-3">
+    <summary>req-000009 · tmpl-00 · retrieval_placement ·
+      688 tokens lost <span class="badge">simulated</span></summary>
+    <p>688 reusable tokens lost · 16 cached of
+      704 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000000</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 98</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>retrieval_placement.varying_before_stable</strong></p>
+    <p>A long span that changes per request comes before text that is stable across the template; moving it later would let that text be reused.</p>
+    <ul>
+      <li>stable_tokens_after: 490</li><li>message_index: 0</li><li>varying_chars: 1282</li><li>group_size: 5</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000009 · characters [97, 1379)</p>
+      <pre><code>29] Verify update quick simple calendar require question field priority travel. Report context table plan refund summar…</code></pre>
+    
+  </details>
+  
+  <details id="miss-4">
+    <summary>req-000001 · tmpl-01 · cold_start ·
+      672 tokens lost <span class="badge">simulated</span></summary>
+    <p>672 reusable tokens lost · 0 cached of
+      672 reusable prefix tokens.</p>
+    <p class="muted">No reference divergence recorded.</p>
+    <p><strong>cold_start.no_prior_request</strong></p>
+    <p>First request in this template group.</p>
+    
+    <p class="muted">No prompt excerpt was recorded.</p>
+  </details>
+  
+  <details id="miss-5">
+    <summary>req-000012 · tmpl-00 · retrieval_placement ·
+      672 tokens lost <span class="badge">simulated</span></summary>
+    <p>672 reusable tokens lost · 16 cached of
+      688 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000011</code></p>
+    <div class="facts"><span>Token offset 21</span>
+      <span>Character offset 97</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>retrieval_placement.varying_before_stable</strong></p>
+    <p>A long span that changes per request comes before text that is stable across the template; moving it later would let that text be reused.</p>
+    <ul>
+      <li>stable_tokens_after: 490</li><li>message_index: 0</li><li>varying_chars: 1033</li><li>group_size: 5</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000012 · characters [97, 1130)</p>
+      <pre><code>17] Field account delivery topic question report short tone question quick record result profile resource. Billing refu…</code></pre>
+    
+  </details>
+  
+  <details id="miss-6">
+    <summary>req-000017 · tmpl-00 · retrieval_placement ·
+      656 tokens lost <span class="badge">simulated</span></summary>
+    <p>656 reusable tokens lost · 16 cached of
+      672 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000012</code></p>
+    <div class="facts"><span>Token offset 21</span>
+      <span>Character offset 97</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>retrieval_placement.varying_before_stable</strong></p>
+    <p>A long span that changes per request comes before text that is stable across the template; moving it later would let that text be reused.</p>
+    <ul>
+      <li>stable_tokens_after: 490</li><li>message_index: 0</li><li>varying_chars: 1012</li><li>group_size: 5</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000017 · characters [97, 1109)</p>
+      <pre><code>9] Quick delivery number price billing track customer history correct user source delivery team summary. Request follow…</code></pre>
+    
+  </details>
+  
+  <details id="miss-7">
+    <summary>req-000002 · tmpl-02 · cold_start ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    <p class="muted">No reference divergence recorded.</p>
+    <p><strong>cold_start.no_prior_request</strong></p>
+    <p>First request in this template group.</p>
+    
+    <p class="muted">No prompt excerpt was recorded.</p>
+  </details>
+  
+  <details id="miss-8">
+    <summary>req-000003 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000002</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000003 · characters [74, 79)</p>
+      <pre><code>99956</code></pre>
+    
+  </details>
+  
+  <details id="miss-9">
+    <summary>req-000004 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000003</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000004 · characters [74, 79)</p>
+      <pre><code>17823</code></pre>
+    
+  </details>
+  
+  <details id="miss-10">
+    <summary>req-000006 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000004</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000006 · characters [74, 79)</p>
+      <pre><code>25604</code></pre>
+    
+  </details>
+  
+  <details id="miss-11">
+    <summary>req-000008 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000006</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000008 · characters [74, 79)</p>
+      <pre><code>70145</code></pre>
+    
+  </details>
+  
+  <details id="miss-12">
+    <summary>req-000010 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000008</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000010 · characters [74, 79)</p>
+      <pre><code>85597</code></pre>
+    
+  </details>
+  
+  <details id="miss-13">
+    <summary>req-000014 · tmpl-02 · dynamic_field ·
+      560 tokens lost <span class="badge">simulated</span></summary>
+    <p>560 reusable tokens lost · 0 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000013</code></p>
+    <div class="facts"><span>Token offset 15</span>
+      <span>Character offset 74</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000014 · characters [74, 79)</p>
+      <pre><code>46369</code></pre>
+    
+  </details>
+  
+  <details id="miss-14">
+    <summary>req-000013 · tmpl-02 · dynamic_field ·
+      544 tokens lost <span class="badge">simulated</span></summary>
+    <p>544 reusable tokens lost · 16 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000002</code></p>
+    <div class="facts"><span>Token offset 16</span>
+      <span>Character offset 75</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000013 · characters [74, 79)</p>
+      <pre><code>59871</code></pre>
+    
+  </details>
+  
+  <details id="miss-15">
+    <summary>req-000015 · tmpl-02 · dynamic_field ·
+      544 tokens lost <span class="badge">simulated</span></summary>
+    <p>544 reusable tokens lost · 16 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000008</code></p>
+    <div class="facts"><span>Token offset 16</span>
+      <span>Character offset 75</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000015 · characters [74, 79)</p>
+      <pre><code>74980</code></pre>
+    
+  </details>
+  
+  <details id="miss-16">
+    <summary>req-000021 · tmpl-02 · dynamic_field ·
+      544 tokens lost <span class="badge">simulated</span></summary>
+    <p>544 reusable tokens lost · 16 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000013</code></p>
+    <div class="facts"><span>Token offset 16</span>
+      <span>Character offset 75</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000021 · characters [74, 79)</p>
+      <pre><code>52060</code></pre>
+    
+  </details>
+  
+  <details id="miss-17">
+    <summary>req-000022 · tmpl-02 · dynamic_field ·
+      544 tokens lost <span class="badge">simulated</span></summary>
+    <p>544 reusable tokens lost · 16 cached of
+      560 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>req-000014</code></p>
+    <div class="facts"><span>Token offset 16</span>
+      <span>Character offset 75</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.varies_every_request</strong></p>
+    <p>A short span differs in nearly every request while the text around it is identical across the template.</p>
+    <ul>
+      <li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 11</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from req-000022 · characters [74, 79)</p>
+      <pre><code>44106</code></pre>
+    
+  </details>
+  
+</section>
+<section class="panel" id="metadata">
+  <h2>Run metadata</h2>
+  <dl><dt>Tokenizer</dt><dd>Qwen/Qwen2.5-0.5B-Instruct</dd>
+    <dt>Chat-template hash</dt><dd><code>sha256:cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f</code></dd>
+    <dt>Cache rules</dt><dd>vllm · capacity:
+      unbounded blocks</dd>
+    <dt>Unmapped-segment rate</dt><dd id="rendering-diagnostic">0.0%
+      <span class="badge">rendering diagnostic</span></dd>
+    <dt>Schema / CacheLens version</dt><dd>0.3.0 / 0.0.1</dd></dl>
+</section>
+<footer>One self-contained file. Statistics retain their supplied provenance.
+  Simulated reuse is a projection, not evidence of model behavior agreement.</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CacheLens · Prefix reuse report</title>
+<style>
+:root { color-scheme: light; --ink: #202a2d; --muted: #5e6b6d; --paper: #f5f4ef;
+        --line: #d9ded8; --accent: #176a5a; --soft: #e8f1e9; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+       font: 16px/1.6 system-ui, sans-serif; }
+main { max-width: 1120px; margin: auto; padding: 44px 28px 80px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 28px; }
+.eyebrow { font-size: .75rem; text-transform: uppercase; letter-spacing: .16em;
+           color: var(--accent); font-weight: 700; }
+h1 { font-size: 2.5rem; line-height: 1.2; letter-spacing: -.045em; margin: 10px 0; }
+h2 { font-size: 1.4rem; letter-spacing: -.025em; margin: 0 0 12px; }
+article { margin: 22px 0; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+h3 { font-size: 1.1rem; margin: 0; }
+#verification { overflow-wrap: anywhere; }
+#verification h3 { margin-top: 24px; }
+p { margin: 8px 0; }
+.muted, small { color: var(--muted); }
+.badge { display: inline-block; background: var(--soft); color: var(--accent);
+         border: 1px solid #c3d9c8; border-radius: 4px; font-size: .75rem;
+         line-height: 1.6; padding: 2px 8px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+           gap: 14px; margin: 20px 0 28px; }
+.metric, .panel { background: #fff; border: 1px solid var(--line);
+                  border-radius: 10px; padding: 22px; }
+.metric strong { display: block; font-size: 2rem; line-height: 1.4;
+                 font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.metric span { font-size: .85rem; color: var(--muted); }
+.panel { margin: 16px 0 26px; }
+.section-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: 13px 10px; border-bottom: 1px solid var(--line);
+         vertical-align: top; }
+th { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+th:first-child, td:first-child { padding-left: 0; }
+.bar { height: 6px; background: #e8ede7; border-radius: 4px; width: 140px;
+       max-width: 100%; margin-top: 7px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+nav { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 18px; }
+a { color: var(--accent); }
+details { border-top: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere; }
+summary { cursor: pointer; font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: .85rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f4f1;
+      border: 1px solid var(--line); padding: 16px; border-radius: 6px; font-size: .82rem; }
+.empty { padding: 20px 0; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: .8rem;
+         color: var(--muted); }
+code, dd { overflow-wrap: anywhere; }
+dt { font-weight: 600; }
+dd { margin: 0 0 12px; }
+@media (max-width: 700px) {
+  main { padding: 26px 16px 48px; }
+  h1 { font-size: 2rem; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .metric, .panel { padding: 16px; }
+  .metric strong { font-size: 1.7rem; }
+  .section-heading { align-items: flex-start; flex-direction: column; }
+  table { min-width: 580px; }
+}
+@media print {
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .panel { break-inside: avoid; }
+  nav { display: none; }
+  details::details-content { content-visibility: visible !important; display: block !important; }
+  a { color: inherit; }
+}
+</style>
+</head>
+<body>
+
+
+<main>
+<header>
+  <div class="eyebrow">CacheLens / offline analysis</div>
+  <h1>Prefix reuse report</h1>
+  <p class="muted">Inspect reusable prefixes and their recorded miss causes.</p>
+  <nav aria-label="Report sections"><a href="#overview">Overview</a>
+    <a href="#templates">Templates</a><a href="#projection">Projection</a>
+    <a href="#recommendations">Recommendations</a><a href="#verification">Verification</a>
+    
+    <a href="#evidence">Miss evidence</a><a href="#metadata">Run metadata</a></nav>
+</header>
+<section id="overview">
+  <div class="section-heading"><h2>Run overview</h2><span class="badge">simulated</span></div>
+  <div class="metrics">
+    <div class="metric"><span>Cached-token share</span>
+      <strong>0.0%</strong>
+      <small>0 of 959 prompt tokens</small></div>
+    <div class="metric"><span>Request hit rate</span>
+      <strong>0.0%</strong>
+      <small>0 of 6 requests</small></div>
+    <div class="metric"><span>Requests analyzed</span>
+      <strong>6</strong>
+      <small>Templates: 1</small></div>
+    <div class="metric"><span>Cache block size</span>
+      <strong>32</strong><small>tokens per block · configuration</small></div>
+  </div>
+</section>
+<section class="panel" id="templates">
+  <h2>Template breakdown</h2>
+  
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Template</th><th scope="col">Requests</th>
+      <th scope="col">Hit rate</th><th scope="col">Cached-token share</th>
+      <th scope="col">Top miss causes</th></tr></thead>
+    <tbody>
+      <tr id="template-1">
+        <td><strong>harbor-support</strong><br>
+          <small>provided ID</small><br><span class="badge">simulated</span></td>
+        <td>6</td><td>0.0%</td>
+        <td>0.0%
+          <div class="bar" aria-hidden="true"><i style="width:0.0%"></i></div>
+          <small>0 / 959 tokens</small></td>
+        <td>
+          <div>dynamic_field · 640 tokens · misses: 5
+            <span class="badge">simulated</span></div>
+          
+          <div>cold_start · 128 tokens · misses: 1
+            <span class="badge">simulated</span></div>
+          </td>
+      </tr>
+    </tbody>
+  </table></div>
+  
+</section>
+<section class="panel" id="projection">
+  <h2>Projected cache reuse</h2>
+  
+  <p id="projection-before">Before: <strong>0.0%</strong> cached-token share
+    (0 / 959 prompt tokens)
+    <span class="badge">simulated</span></p>
+  <p id="projection-after">After: <strong>66.7%</strong> cached-token share
+    (640 / 959 prompt tokens)
+    <span class="badge">simulated</span></p>
+  <p class="muted">After values come from re-simulated request copies. Behavior agreement is not established by this projection.</p>
+  
+</section>
+<section class="panel" id="recommendations">
+  <h2>Recommendations by template</h2>
+  
+  <article id="recommendation-1">
+    <h3>harbor-support</h3>
+    <p>Before: <strong>0.0%</strong> cached-token share
+      (0 / 959 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <p>After: <strong>66.7%</strong> cached-token share
+      (640 / 959 tokens)
+      <span class="badge">simulated</span></p>
+    
+    <ol>
+      <li><strong>move_dynamic_field_late</strong> · dynamic_field
+        <span class="badge">Applied in simulation</span>
+        <span> · Message index 0</span>
+        <p>Move the text that changes per request in message 0 (e.g. &#34;Current time: 2026-11-02T09:14:05Z&#34;) to the start of the final user message, so everything before it stays the same across requests.</p></li>
+    </ol>
+    
+    <details><summary>Prompt diff · example request q1</summary>
+      <pre id="diff-1"><code>--- q1 (original)
++++ q1 (recommended)
+@@ -1,3 +1,3 @@
+ &lt;|im_start|&gt;system
+-Current time: 2026-11-02T09:14:05Z
++
+ You are the support assistant for Harbor Books, an online bookshop.
+@@ -12,2 +12,4 @@
+ &lt;|im_start|&gt;user
++Current time: 2026-11-02T09:14:05Z
++
+ How long does standard shipping take?&lt;|im_end|&gt;
+</code></pre>
+    </details>
+    
+  </article>
+  
+</section>
+
+<section class="panel" id="verification">
+  <div class="section-heading"><h2>Verification</h2><span class="badge">measured on vLLM CPU</span></div>
+  
+  <p class="facts" id="verification-engine"><span>Qwen/Qwen2.5-0.5B-Instruct</span>
+    <span>revision <code>7ae557604adf67be50417f59c2c2f167def9a775</code></span>
+    <span>block size 32</span>
+    <span>2 trials per variant</span></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Prompts</th><th scope="col">Cached-token share</th>
+      <th scope="col">Request hit rate</th><th scope="col">Median TTFT</th></tr></thead>
+    <tbody>
+      <tr id="verification-original"><td><strong>Original</strong><br><span class="badge">measured</span></td>
+        <td>0.0%<br>
+          <small>0 / 959 tokens</small></td>
+        <td>0.0%<br><small>0 of 6 requests</small></td>
+        <td>0.64 s</td></tr>
+      <tr id="verification-recommended"><td><strong>Recommended</strong><br><span class="badge">measured</span></td>
+        <td>66.7%<br>
+          <small>640 / 959 tokens</small></td>
+        <td>83.3%<br><small>5 of 6 requests</small></td>
+        <td>0.20 s</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted" id="verification-ttft-note">TTFT is the median across requests of each request's median wall-clock time to first token over
+    2 trials on a shared CPU runner. It is not a benchmark.</p>
+  
+  <div id="verification-agreement">
+    <h3>Behavior agreement</h3>
+    <p id="verification-overall-agreement">Overall: <strong>66.7%</strong>
+      · threshold 95.0%
+      · below threshold (unrounded) · judge: none <span class="badge">measured</span></p>
+    
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Template</th><th scope="col">Verdict</th><th scope="col">Agreement</th>
+        <th scope="col">Cached tokens, original → recommended</th></tr></thead>
+      <tbody>
+        <tr id="verification-template-1"><td><strong>harbor-support</strong></td>
+          <td><span class="badge">No win</span><br>
+            <small>66.7% agreement, threshold 95.0%
+              · below threshold (unrounded)</small></td>
+          <td>4 of 6 requests</td>
+          <td>0 → 640 tokens</td></tr>
+      </tbody>
+    </table></div>
+    
+    <p class="muted">A template wins only when its agreement meets the threshold and its recommended
+      prompts cached more tokens. Agreement below the threshold means the recommended prompts changed the model's answers.</p>
+  </div>
+  <h3>Simulation gap</h3>
+  <p class="muted" id="verification-gap-note">Each variant's aggregate cached-token share, simulated the way the replay ran,
+    next to what the replay measured. A request is flagged when the absolute difference between its simulated and measured
+    per-request cached-token counts is more than one block. A prompt mismatch means the engine and renderer counted
+    different prompt tokens.</p>
+  <ul>
+    <li id="gap-original"><strong>Original</strong>:
+      simulated 0.0% <span class="badge">simulated</span>
+      · measured 0.0% <span class="badge">measured</span>
+      · 0 flagged
+      · 0 prompt mismatches</li>
+    <li id="gap-recommended"><strong>Recommended</strong>:
+      simulated 66.7% <span class="badge">simulated</span>
+      · measured 66.7% <span class="badge">measured</span>
+      · 0 flagged
+      · 0 prompt mismatches</li>
+  </ul>
+  
+</section>
+
+<section class="panel" id="evidence">
+  <h2>Miss evidence</h2>
+  <p class="muted">Sorted by tokens lost, highest first. Offsets are zero-based positions in the rendered prompt, after the chat template.</p>
+  
+  <details id="miss-1">
+    <summary>q1 · harbor-support · cold_start ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    <p class="muted">No reference divergence recorded.</p>
+    <p><strong>cold_start.no_prior_request</strong></p>
+    <p>First request in this template group.</p>
+    
+    <p class="muted">No prompt excerpt was recorded.</p>
+  </details>
+  
+  <details id="miss-2">
+    <summary>q2 · harbor-support · dynamic_field ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>q1</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 48</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.volatile_pattern</strong></p>
+    <p>The varying text matches the iso_timestamp pattern.</p>
+    <ul>
+      <li>pattern: iso_timestamp</li><li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 6</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from q2 · characters [33, 53)</p>
+      <pre><code>2026-11-02T09:17:12Z</code></pre>
+    
+  </details>
+  
+  <details id="miss-3">
+    <summary>q3 · harbor-support · dynamic_field ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>q2</code></p>
+    <div class="facts"><span>Token offset 21</span>
+      <span>Character offset 47</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.volatile_pattern</strong></p>
+    <p>The varying text matches the iso_timestamp pattern.</p>
+    <ul>
+      <li>pattern: iso_timestamp</li><li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 6</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from q3 · characters [33, 53)</p>
+      <pre><code>2026-11-02T09:20:19Z</code></pre>
+    
+  </details>
+  
+  <details id="miss-4">
+    <summary>q4 · harbor-support · dynamic_field ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>q3</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 48</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.volatile_pattern</strong></p>
+    <p>The varying text matches the iso_timestamp pattern.</p>
+    <ul>
+      <li>pattern: iso_timestamp</li><li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 6</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from q4 · characters [33, 53)</p>
+      <pre><code>2026-11-02T09:23:26Z</code></pre>
+    
+  </details>
+  
+  <details id="miss-5">
+    <summary>q5 · harbor-support · dynamic_field ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>q4</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 48</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.volatile_pattern</strong></p>
+    <p>The varying text matches the iso_timestamp pattern.</p>
+    <ul>
+      <li>pattern: iso_timestamp</li><li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 6</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from q5 · characters [33, 53)</p>
+      <pre><code>2026-11-02T09:26:33Z</code></pre>
+    
+  </details>
+  
+  <details id="miss-6">
+    <summary>q6 · harbor-support · dynamic_field ·
+      128 tokens lost <span class="badge">simulated</span></summary>
+    <p>128 reusable tokens lost · 0 cached of
+      128 reusable prefix tokens.</p>
+    
+    <p>Reference request <code>q5</code></p>
+    <div class="facts"><span>Token offset 22</span>
+      <span>Character offset 48</span>
+      <span>Segment: message</span>
+      <span>Message index 0</span>
+      
+      <span>Role: system</span>
+      <span>Tool schema: no</span></div>
+    
+    <p><strong>dynamic_field.volatile_pattern</strong></p>
+    <p>The varying text matches the iso_timestamp pattern.</p>
+    <ul>
+      <li>pattern: iso_timestamp</li><li>message_index: 0</li><li>varying_chars: 5</li><li>group_size: 6</li><li>distinct_ratio: 1.0</li>
+    </ul>
+    
+      <p class="muted">Excerpt from q6 · characters [33, 53)</p>
+      <pre><code>2026-11-02T09:29:40Z</code></pre>
+    
+  </details>
+  
+</section>
+<section class="panel" id="metadata">
+  <h2>Run metadata</h2>
+  <dl><dt>Tokenizer</dt><dd>Qwen/Qwen2.5-0.5B-Instruct</dd>
+    <dt>Chat-template hash</dt><dd><code>sha256:cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f</code></dd>
+    <dt>Cache rules</dt><dd>vllm · capacity:
+      unbounded blocks</dd>
+    <dt>Unmapped-segment rate</dt><dd id="rendering-diagnostic">0.0%
+      <span class="badge">rendering diagnostic</span></dd>
+    <dt>Schema / CacheLens version</dt><dd>0.3.0 / 0.0.1</dd></dl>
+</section>
+<footer>One self-contained file. Statistics retain their supplied provenance.
+  Simulated reuse is a projection, not evidence of model behavior agreement.</footer>
+</main>
+</body>
+</html>

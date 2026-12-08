@@ -1,6 +1,8 @@
 # Final deliverable drafts (CAC-43 / CAC-44)
 
 - [Final report HTML](report.html) · [six-page PDF](report.pdf)
+- [Presentation HTML](slides.html) · [six-slide PDF](slides.pdf)
+- [Timed demo runbook](demo-runbook.md) · [75-second silent backup](backup.mp4)
 - Source/evidence cutoff: Dec 8, 2026. These are drafts for Diego and Marc's review.
 
 The report covers the four requirements recorded in CAC-43: business context,

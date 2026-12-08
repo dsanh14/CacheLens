@@ -302,6 +302,7 @@ def test_report_puts_headline_results_before_miss_evidence(payload):
         "templates",
         "projection",
         "recommendations",
+        "verification",
         "cost",
         "evidence",
         "metadata",
@@ -330,3 +331,146 @@ def test_report_orders_misses_by_tokens_lost(payload):
     order = [doc.block(f"miss-{i}").split()[0] for i in range(1, 5)]
     assert order == ["b", "d", "a", "c"]
     assert "1,200 tokens lost" in doc.block("miss-1")
+
+
+@pytest.fixture
+def verified():
+    path = Path(__file__).parent / "fixtures/analysis-result.verified.example.json"
+    return json.loads(path.read_text())
+
+
+def test_report_says_when_a_result_was_not_verified(payload):
+    # An unverified result says so in one line and shows no measured numbers.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(payload)))
+    block = doc.block("verification")
+    assert "Not verified" in block
+    assert "cachelens verify" in block
+    assert "measured" not in block
+
+
+def test_report_verification_shows_engine_and_measured_before_after(verified):
+    # The replay's engine, trial count and both variants' measured stats are shown and labeled.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    header = doc.block("verification-engine")
+    assert "measured on vLLM CPU" in doc.block("verification")
+    assert "Qwen/Qwen2.5-0.5B-Instruct" in header
+    assert "7ae557604adf67be50417f59c2c2f167def9a775" in header
+    assert "block size 16" in header
+    assert "3 trials" in header
+    original, recommended = (
+        doc.block("verification-original"),
+        doc.block("verification-recommended"),
+    )
+    assert "8.0%" in original and "16 / 200 tokens" in original and "50.0%" in original
+    assert "40.0%" in recommended and "80 / 200 tokens" in recommended
+    assert "1.84 s" in original and "1.21 s" in recommended
+
+
+def test_report_verification_ttft_is_not_presented_as_a_benchmark(verified):
+    # TTFT is wall-clock time on a shared runner, shown with its trial count.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    note = doc.block("verification-ttft-note")
+    assert "3 trials" in note
+    assert "median across requests" in note
+    assert "request's median" in note
+    assert "not a benchmark" in note
+
+
+@pytest.mark.parametrize(
+    ("agreed", "win", "label", "rate"),
+    [(2, True, "Win", "100.0%"), (1, False, "No win", "50.0%")],
+)
+def test_report_win_always_carries_its_agreement_rate_and_threshold(
+    verified, agreed, win, label, rate
+):
+    # A per-template verdict never appears without the rate and the threshold it was judged by.
+    agreement = verified["verification"]["agreement"]
+    agreement["templates"][0].update(agreed=agreed, rate=agreed / 2, win=win)
+    agreement["overall_rate"] = agreed / 2
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    row = doc.block("verification-template-1")
+    assert row.split()[0] == "support-bot"
+    assert label in row and rate in row and "95.0%" in row
+    assert ("No win" in row) is not win
+    assert "16 → 80 tokens" in row
+    assert rate in doc.block("verification-agreement")
+    assert "judge: none" in doc.block("verification-agreement")
+
+
+def test_report_verification_handles_a_null_overall_rate(verified):
+    # An empty verified run has no overall agreement rate: it is unavailable, not 0%.
+    zero = dict(
+        request_count=0,
+        prompt_tokens=0,
+        cached_tokens=0,
+        hit_count=0,
+        hit_rate=0,
+        cached_token_share=0,
+    )
+    verified.update(
+        templates=[],
+        requests=[],
+        misses=[],
+        recommendations=[],
+        overall_after=None,
+        cost_estimate=None,
+    )
+    verified["metadata"].update(request_count=0, provenance=["simulated", "measured"])
+    verified["overall"].update(zero)
+    v = verified["verification"]
+    v["agreement"].update(templates=[], overall_rate=None)
+    for name in ("original", "recommended"):
+        v[name]["stats"].update(zero)
+        v["simulation_gap"][name]["simulated"].update(zero)
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    block = doc.block("verification-agreement")
+    assert "not available" in block
+    assert "0.0%" not in block
+    assert "No templates were replayed" in block
+
+
+def test_report_simulation_gap_puts_simulated_beside_measured_and_escapes_ids(verified):
+    # Each variant's simulated share sits next to the measured one; ids are untrusted text.
+    hostile = "<img src=x onerror=alert(1)>r2"
+    verified = json.loads(json.dumps(verified).replace('"r2"', json.dumps(hostile)))
+    gap = verified["verification"]["simulation_gap"]
+    gap["recommended"]["flagged_request_ids"] = [hostile]
+    gap["recommended"]["prompt_mismatch_request_ids"] = ["r1", hostile]
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    original, recommended = doc.block("gap-original"), doc.block("gap-recommended")
+    assert "simulated 8.0%" in original and "measured 8.0%" in original
+    assert "0 flagged" in original and "0 prompt mismatches" in original
+    assert "simulated 40.0%" in recommended and "measured 40.0%" in recommended
+    assert "1 flagged" in recommended and hostile in recommended
+    assert "2 prompt mismatches" in recommended and f"r1, {hostile}" in recommended
+    assert not any(tag == "img" for tag, _ in doc.tags)
+
+
+@pytest.mark.parametrize(
+    ("threshold", "win", "comparison"),
+    [
+        (0.5001, False, "below threshold"),
+        (0.5, True, "meets threshold"),
+        (0.4999, True, "meets threshold"),
+    ],
+)
+def test_report_threshold_comparison_uses_unrounded_values(verified, threshold, win, comparison):
+    # Identical rounded percentages still explain which side of the threshold earned the verdict.
+    agreement = verified["verification"]["agreement"]
+    agreement.update(threshold=threshold, overall_rate=0.5)
+    agreement["templates"][0].update(agreed=1, rate=0.5, win=win)
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    row = doc.block("verification-template-1")
+    assert "50.0% agreement, threshold 50.0%" in row
+    assert f"{comparison} (unrounded)" in row
+    assert ("No win" in row) is not win
+    assert f"{comparison} (unrounded)" in doc.block("verification-overall-agreement")
+
+
+def test_report_gap_explains_per_request_cached_token_counts(verified):
+    # The flag's block-sized threshold applies to request token counts, not aggregate shares.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    note = doc.block("verification-gap-note")
+    assert "aggregate" in note
+    assert "per-request cached-token counts" in note
+    assert "more than one block" in note

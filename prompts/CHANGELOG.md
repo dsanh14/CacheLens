@@ -61,3 +61,10 @@ Codifies the report session's provenance/escaping/output protections and offline
 verification. Adds exact browser-viewport checks after a headless window capture
 was cropped, and requires installed-wheel verification of packaged templates.
 The prompt is a reusable codification, not a claim of a verbatim original.
+
+## 2026-11-29 — reporting-v1 (schema note)
+
+The report now renders Contract 3 v0.3.0's `verification` block, so the prompt's
+input is AnalysisResult 0.3.0, not 0.2.0. Diego's
+[report request](../docs/requests/report-verify-section.md) pointed out the
+stale version. No other instruction changed.

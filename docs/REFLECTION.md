@@ -64,6 +64,12 @@ Note (Diego, 2026-10-24): Claude's own tests for the "strict" loader covered fie
 
 ## Marc
 
+- **2026-12-08 — public absence does not prove private setup is missing (Codex-assisted).**
+  The package's PyPI endpoint returned 404, but Marc's account activity showed
+  a pending publisher already existed. Pending publishers create the project
+  only on upload. Prompting lesson: ask for the relevant account-state evidence
+  before repeating setup, and verify the real upload separately from build tests.
+
 - **2026-11-09 — report verification needed the real artifact (Codex-assisted).**
   The HTML report could pass renderer tests while a wheel omitted its template
   or a narrow browser screenshot hid the actual layout. The session therefore

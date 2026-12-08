@@ -14,10 +14,10 @@ It's a conventional developer tool, not an LLM product: it makes no model calls 
 
 ## Quickstart
 
-Install the CLI from GitHub, analyze a request log, and render the report:
+Install the CLI, analyze a request log, and render the report:
 
 ```sh
-uv tool install git+https://github.com/dsanh14/CacheLens
+pip install cachelens-cli
 cachelens analyze requests.jsonl -o result.json
 cachelens report result.json -o report.html
 ```
@@ -40,12 +40,18 @@ Every number is labeled `simulated`, `measured` (replay only), or `estimated fro
 
 ## Install
 
-CacheLens will be published on PyPI as `cachelens-cli`. Until the first release, install it from GitHub with either tool:
+The PyPI distribution is `cachelens-cli`; the command and Python import remain
+`cachelens`. Install with pip in a virtual environment, or use uv's isolated tool
+installation:
 
 ```sh
-uv tool install git+https://github.com/dsanh14/CacheLens
-pip install git+https://github.com/dsanh14/CacheLens
+pip install cachelens-cli
+# Or:
+uv tool install cachelens-cli
 ```
+
+For the latest development version, use
+`uv tool install git+https://github.com/dsanh14/CacheLens`.
 
 To work on it, install from a clone:
 

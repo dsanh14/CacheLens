@@ -12,7 +12,7 @@ h2 { font-size:clamp(36px,3.5vw,54px); line-height:1.12; margin:18px 0 30px; } p
 .warning { background:#fff1dc; border-left:5px solid #9d5e13; padding:18px; } code,pre { font:19px/1.5 ui-monospace,monospace; }
 pre { white-space:pre-wrap; background:white; padding:18px; border:1px solid #d4ddd5; } a { color:#176a5a; } .flow { display:flex; flex-wrap:wrap; gap:12px; margin:28px 0; } .flow span { padding:14px; background:white; border:1px solid #d4ddd5; }
 .footer { position:absolute; bottom:22px; left:6vw; right:6vw; display:flex; justify-content:space-between; font-size:15px; color:#5e6b6d; }
-li { margin:12px 0; } @media print { html { scroll-snap-type:none; } .slide { width:13.333in; height:7.5in; min-height:0; padding:40px 60px; } .footer { left:60px; right:60px; } }
+li { margin:12px 0; } .print-only { display:none; } @media print { a { display:none; } .print-only { display:inline; } html { scroll-snap-type:none; } .slide { width:13.333in; height:7.5in; min-height:0; padding:40px 60px; } .footer { left:60px; right:60px; } }
 </style></head><body>
 <section class="slide" id="slide-1"><p class="eyebrow">CS146S · Final demo draft · Dec 8 evidence cutoff</p>
 <h1>Cache reuse is not the same as a safe optimization.</h1><p>CacheLens explains where reusable prompt prefixes stop, proposes a reviewable change, and checks whether answers still agree.</p>
@@ -27,13 +27,13 @@ cachelens report result.json -o report.html</pre>
 <section class="slide" id="slide-3"><p class="eyebrow">Synthetic demonstration · Seed 7 · 24 requests</p><h2>A fixable structural fault shows the pipeline.</h2>
 <div class="grid"><div class="card"><p class="badge">Simulated cached-token share</p><p class="number">30.9% → 77.5%</p><p>4,848 → 12,144 cached tokens<br>of 15,668 prompt tokens</p></div>
 <div class="card"><p>Three synthetic templates</p><p>Qwen tokenizer · Block size 16</p><p>Estimated input cost:<br><strong>$0.0028 → $0.0012</strong></p><p class="muted">Published-price scenario, as of Oct 28. Not a bill.</p></div></div>
-<p><a href="evidence/synthetic-report.html">Open saved report</a> · <a href="evidence/synthetic-result.json">Saved JSON</a></p>
+<p><a href="evidence/synthetic-report.html">Open saved report</a> · <a href="evidence/synthetic-result.json">Saved JSON</a><span class="print-only">Saved files: evidence/synthetic-report.html · evidence/synthetic-result.json</span></p>
 <div class="footer"><span>Simulated gain does not establish behavioral equivalence.</span><span>3 / 6</span></div></section>
 <section class="slide" id="slide-4"><p class="eyebrow">Measured on vLLM CPU · Six-request synthetic fixture</p><h2>More reuse. Lower observed TTFT. Still no win.</h2>
 <div class="grid"><div class="card"><p>Cached tokens</p><p class="number">0 → 640</p><p>of 959 · Hit rate 0/6 → 5/6</p><p>Median TTFT: <strong>0.64s → 0.20s</strong></p></div>
 <div class="card warning"><p>Behavior agreement</p><p class="number">4 / 6</p><p><strong>66.7% &lt; 95% threshold</strong></p><p>Stored verdict: <strong>No win</strong></p></div></div>
 <p class="muted">Two trials per variant on a shared CPU runner; not a production benchmark.</p>
-<div class="footer"><span><a href="evidence/verified-report.html">Saved measured report</a> · Run 46349345192, Nov 29</span><span>4 / 6</span></div></section>
+<div class="footer"><span><a href="evidence/verified-report.html">Saved measured report</a><span class="print-only">evidence/verified-report.html</span> · Run 46349345192, Nov 29</span><span>4 / 6</span></div></section>
 <section class="slide" id="slide-5"><p class="eyebrow">Real traffic · SWE-smith · Simulated cache</p><h2>The honest result can be “leave it alone.”</h2>
 <div class="grid"><div class="card"><p class="number">3,046</p><p>requests from 100 trajectories</p><p><strong>95.5%</strong> simulated cached-token share<br><strong>99.9%</strong> simulated request hit rate</p></div>
 <div class="card"><p class="number">0</p><p>safe applied transformations</p><p>Assistant-turn history is not rewritten.<br>After: unchanged.</p></div></div>
@@ -45,5 +45,5 @@ cachelens report result.json -o report.html</pre>
 <li>Synthetic classifier scores are generator consistency, not real-world accuracy.</li>
 <li>Next validation: a small, fixable real log and held-out human labels.</li></ul>
 <p class="muted">Release/site preparation and course drafts still require review, deployment approval and final submission. Proposal workload targets are not declared achieved.</p>
-<div class="footer"><span>Questions · <a href="report.html">Full report and immutable references</a></span><span>6 / 6</span></div></section>
+<div class="footer"><span>Questions · <a href="report.html">Full report and immutable references</a><span class="print-only">Full report: report.html</span></span><span>6 / 6</span></div></section>
 </body></html>

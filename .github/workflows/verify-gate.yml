@@ -2,6 +2,15 @@ name: vLLM CPU gate
 
 on:
   workflow_dispatch:
+    inputs:
+      trace:
+        description: Contract-1 JSONL log to verify (path in the repo)
+        type: string
+        default: tests/fixtures/verify-trace.jsonl
+      trials:
+        description: Replays per variant
+        type: number
+        default: 2
   pull_request:
     paths:
       - cachelens/vllm.py
@@ -21,7 +30,8 @@ concurrency:
 jobs:
   verify-gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # A dispatch also runs verify: 2 variants x trials restarts on top of the gate.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 75 || 45 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,6 +65,19 @@ jobs:
         run: uv run --no-sync python -m scripts.verify_gate --block-size 32 --output gate-artifacts/gate-result.json
       - name: Replay fixture trace
         run: uv run --no-sync python -m scripts.vllm_replay tests/fixtures/replay-trace.jsonl --trials 2
+      - name: Verify original and recommended prompts
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TRACE: ${{ inputs.trace }}
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          uv run --no-sync cachelens verify "$TRACE" \
+            -o gate-artifacts/verified.json --evidence gate-artifacts/verify-evidence.json \
+            --vllm-url http://127.0.0.1:8000 \
+            --tokenizer Qwen/Qwen2.5-0.5B-Instruct \
+            --revision 7ae557604adf67be50417f59c2c2f167def9a775 \
+            --block-size 32 --trials "$TRIALS" \
+            --restart-command "docker restart cachelens-gate"
       - name: Collect diagnostics
         if: always()
         run: docker logs cachelens-gate > gate-artifacts/server.log 2>&1 || true

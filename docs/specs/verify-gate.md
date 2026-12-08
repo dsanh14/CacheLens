@@ -122,3 +122,48 @@ reuses at least one block. The tokenizer revision is not yet pinned
 ([request](../requests/renderer-revision.md)).
 The job limit rises from 25 to 45 minutes to cover the restarts; the gate's
 own pass criteria are unchanged.
+
+## Verify step (CAC-49)
+
+A manual run (`workflow_dispatch`) also runs `cachelens verify` after the
+replay step, on the same engine, and adds `verified.json` (the `AnalysisResult`
+with its `verification` block) and `verify-evidence.json` (every trial's raw
+measurements) to the `vllm-cpu-gate` artifact. Pull-request runs skip it.
+This answers the [workflow request](../requests/verify-workflow.md).
+
+```sh
+gh workflow run verify-gate.yml --ref <branch> -f trace=tests/fixtures/verify-trace.jsonl -f trials=2
+```
+
+Inputs: `trace` (a Contract-1 log in the repo, default
+`tests/fixtures/verify-trace.jsonl`) and `trials` (replays per variant, default
+2). The step passes the gate's pins: tokenizer `Qwen/Qwen2.5-0.5B-Instruct` at
+revision `7ae5576`, block size 32. The command restarts `cachelens-gate` before
+every trial, so a run is 2 × `trials` restarts; a dispatch's job limit is 75
+minutes instead of 45. The step fails when no recommendation applies a step,
+when the engine differs from the analysis, or when the replay fails; the
+command writes nothing then. It runs only after the gate and the replay pass.
+Keep the trace small: the engine's max model length is 1,024 tokens and
+`verify` asks for 32 generated tokens per request.
+
+### First run — Nov 29, 2026
+
+[Run 46349345192](https://github.com/dsanh14/CacheLens/actions/runs/46349345192),
+dispatched on this branch with the defaults (`verify-trace.jsonl`, 2 trials).
+Verify took 251 seconds of the 11-minute job. All numbers are **measured on
+vLLM CPU** unless labeled simulated.
+
+| Metric | Original | Recommended |
+| --- | --- | --- |
+| Cached tokens | 0 / 959 (0.0%) | 640 / 959 (66.7%) |
+| Hit rate | 0 / 6 | 5 / 6 |
+| Median TTFT (2 trials, shared runner) | 0.64 s | 0.20 s |
+| Simulated cached tokens | 0 / 959 | 640 / 959 |
+| Requests flagged by the simulation gap | 0 | 0 |
+
+Behavior agreement was 4 of 6 (0.67) against a 0.95 threshold, so
+`harbor-support` is **not a win**. Each variant's output was identical across
+both trials, so the two disagreements come from the reordered prompt, not from
+run-to-run noise. One is a paraphrase ("typically takes" became "takes"); the
+other changes the answer about gift cards. The cache gain is real; the
+recommendation still changes behavior on this model.

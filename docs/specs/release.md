@@ -59,11 +59,17 @@ The workflow builds both files and rejects unexpected sdist paths.
    with that approved SHA; do not substitute a moving branch name:
 
    ```sh
-   release_commit=PASTE_APPROVED_FULL_COMMIT_SHA
-   git merge-base --is-ancestor "$release_commit" origin/main
-   git tag -a v0.0.1 "$release_commit" -m "CacheLens 0.0.1"
-   git push origin v0.0.1
+   (
+     set -e
+     release_commit=PASTE_APPROVED_FULL_COMMIT_SHA
+     git merge-base --is-ancestor "$release_commit" origin/main
+     git tag -a v0.0.1 "$release_commit" -m "CacheLens 0.0.1"
+     git push origin v0.0.1
+   )
    ```
+
+   The subshell stops on any failed check or tag creation; an existing local
+   tag is never pushed merely because creation of the approved tag failed.
 
 3. The [Release workflow](https://github.com/dsanh14/CacheLens/actions/workflows/release.yml)
    starts automatically. `dsanh14` approves the `pypi` deployment in Actions.

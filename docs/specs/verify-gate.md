@@ -179,8 +179,8 @@ step, which stays manual to bound nightly runtime: a verify run adds
 `gate-result.json` and `replay-result.json`; diagnostics and available results
 are uploaded to that run's `vllm-cpu-gate` artifact for 30 days even on failure.
 If the gate fails, the fixture replay is skipped and `replay-result.json` is
-absent; a failure must not be read as a complete replay. GitHub emails a failed
-scheduled run to the person who last changed the `cron` line.
+absent; a failure must not be read as a complete replay. Check the workflow
+run in Actions for its status and retained diagnostics.
 
 Scheduled, manual and pull-request runs use separate concurrency groups, so a
 nightly run can't cancel a manual verify run on `main`, or the reverse.

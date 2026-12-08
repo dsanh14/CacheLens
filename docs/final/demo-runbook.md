@@ -1,7 +1,8 @@
 # Five-minute presentation and demo draft (CAC-44)
 
 Open [slides.html](slides.html) locally in a browser, enter full screen, and use
-PageDown/PageUp. [slides.pdf](slides.pdf) is the six-slide print/export version;
+PageDown/PageUp. On narrow or short screens, slides grow and scroll normally;
+use1280×720or larger for one slide per viewport. [slides.pdf](slides.pdf) is the six-slide print/export version;
 it prints portable relative filenames instead of machine-specific clickable links.
 [backup.mp4](backup.mp4) is a **75-second silent visual fallback** made from the
 saved slide/report outputs below, not a new live engine run or an oral rehearsal.
@@ -39,11 +40,14 @@ Use a fresh output folder because existing outputs are protected. Analysis uses
 cached tokenizer files with `HF_HUB_OFFLINE=1`; if unavailable, use the saved report.
 
 ```sh
-demo_dir="$(mktemp -d)"
-uv run cachelens synth -o "$demo_dir/trace.jsonl" -n 24 -t 3 --seed 7
-HF_HUB_OFFLINE=1 uv run cachelens analyze "$demo_dir/trace.jsonl" -o "$demo_dir/result.json" --price openai/gpt-5-mini
-uv run cachelens report "$demo_dir/result.json" -o "$demo_dir/report.html"
-printf '%s\n' "$demo_dir/report.html"
+(
+  set -e
+  demo_dir="$(mktemp -d)"
+  uv run cachelens synth -o "$demo_dir/trace.jsonl" -n 24 -t 3 --seed 7
+  HF_HUB_OFFLINE=1 uv run cachelens analyze "$demo_dir/trace.jsonl" -o "$demo_dir/result.json" --price openai/gpt-5-mini
+  uv run cachelens report "$demo_dir/result.json" -o "$demo_dir/report.html"
+  printf '%s\n' "$demo_dir/report.html"
+)
 ```
 
 The final line prints the report path; open it in your browser. Each run gets

@@ -13,6 +13,12 @@ h2 { font-size:clamp(36px,3.5vw,54px); line-height:1.12; margin:18px 0 30px; } p
 pre { white-space:pre-wrap; background:white; padding:18px; border:1px solid #d4ddd5; } a { color:#176a5a; } .flow { display:flex; flex-wrap:wrap; gap:12px; margin:28px 0; } .flow span { padding:14px; background:white; border:1px solid #d4ddd5; }
 .footer { position:absolute; bottom:22px; left:6vw; right:6vw; display:flex; justify-content:space-between; font-size:15px; color:#5e6b6d; }
 li { margin:12px 0; } .print-only { display:none; } @media print { a { display:none; } .print-only { display:inline; } html { scroll-snap-type:none; } .slide { width:13.333in; height:7.5in; min-height:0; padding:40px 60px; } .footer { left:60px; right:60px; } }
+@media screen and (max-width:1000px), screen and (max-height:650px) {
+  html { scroll-snap-type:none; } body { font-size:clamp(18px,3vw,24px); }
+  .slide { height:auto; min-height:100vh; overflow:visible; padding:32px 6vw; }
+  .grid { grid-template-columns:1fr; } .number { font-size:clamp(32px,6.5vw,64px); }
+  .footer { position:static; margin-top:32px; gap:16px; }
+}
 </style></head><body>
 <section class="slide" id="slide-1"><p class="eyebrow">CS146S · Final demo draft · Dec 8 evidence cutoff</p>
 <h1>Cache reuse is not the same as a safe optimization.</h1><p>CacheLens explains where reusable prompt prefixes stop, proposes a reviewable change, and checks whether answers still agree.</p>

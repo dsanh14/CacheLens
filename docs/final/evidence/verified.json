@@ -1,0 +1,470 @@
+{
+  "metadata": {
+    "cachelens_version": "0.0.1",
+    "schema_version": "0.3.0",
+    "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "chat_template_hash": "sha256:cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+    "rule_set": "vllm",
+    "block_size": 32,
+    "cache_capacity_blocks": null,
+    "config": {
+      "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "block_size": 32,
+      "capacity_blocks": null,
+      "rule_set": "vllm",
+      "recompute_last_token": true
+    },
+    "request_count": 6,
+    "unmapped_segment_rate": 0.0,
+    "provenance": [
+      "simulated",
+      "measured"
+    ]
+  },
+  "overall": {
+    "provenance": "simulated",
+    "request_count": 6,
+    "prompt_tokens": 959,
+    "cached_tokens": 0,
+    "hit_count": 0,
+    "hit_rate": 0.0,
+    "cached_token_share": 0.0
+  },
+  "templates": [
+    {
+      "template_id": "harbor-support",
+      "template_id_source": "provided",
+      "stats": {
+        "provenance": "simulated",
+        "request_count": 6,
+        "prompt_tokens": 959,
+        "cached_tokens": 0,
+        "hit_count": 0,
+        "hit_rate": 0.0,
+        "cached_token_share": 0.0
+      },
+      "top_causes": [
+        {
+          "provenance": "simulated",
+          "label": "dynamic_field",
+          "miss_count": 5,
+          "tokens_lost": 640
+        },
+        {
+          "provenance": "simulated",
+          "label": "cold_start",
+          "miss_count": 1,
+          "tokens_lost": 128
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "provenance": "simulated",
+      "request_id": "q1",
+      "template_id": "harbor-support",
+      "order": 0,
+      "prompt_tokens": 160,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q2",
+      "template_id": "harbor-support",
+      "order": 1,
+      "prompt_tokens": 163,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q3",
+      "template_id": "harbor-support",
+      "order": 2,
+      "prompt_tokens": 158,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q4",
+      "template_id": "harbor-support",
+      "order": 3,
+      "prompt_tokens": 160,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q5",
+      "template_id": "harbor-support",
+      "order": 4,
+      "prompt_tokens": 159,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q6",
+      "template_id": "harbor-support",
+      "order": 5,
+      "prompt_tokens": 159,
+      "cached_tokens": 0,
+      "hit": false,
+      "reusable_prefix_tokens": 128
+    }
+  ],
+  "misses": [
+    {
+      "provenance": "simulated",
+      "request_id": "q1",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": null,
+      "cause": {
+        "label": "cold_start",
+        "evidence": {
+          "rule": "cold_start.no_prior_request",
+          "detail": "First request in this template group.",
+          "spans": [],
+          "facts": {}
+        }
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q2",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": {
+        "reference_request_id": "q1",
+        "token_index": 22,
+        "char_index": 48,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The varying text matches the iso_timestamp pattern.",
+          "spans": [
+            {
+              "request_id": "q2",
+              "char_start": 33,
+              "char_end": 53,
+              "excerpt": "2026-11-02T09:17:12Z"
+            }
+          ],
+          "facts": {
+            "pattern": "iso_timestamp",
+            "message_index": 0,
+            "varying_chars": 5,
+            "group_size": 6,
+            "distinct_ratio": 1.0
+          }
+        }
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q3",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": {
+        "reference_request_id": "q2",
+        "token_index": 21,
+        "char_index": 47,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The varying text matches the iso_timestamp pattern.",
+          "spans": [
+            {
+              "request_id": "q3",
+              "char_start": 33,
+              "char_end": 53,
+              "excerpt": "2026-11-02T09:20:19Z"
+            }
+          ],
+          "facts": {
+            "pattern": "iso_timestamp",
+            "message_index": 0,
+            "varying_chars": 5,
+            "group_size": 6,
+            "distinct_ratio": 1.0
+          }
+        }
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q4",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": {
+        "reference_request_id": "q3",
+        "token_index": 22,
+        "char_index": 48,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The varying text matches the iso_timestamp pattern.",
+          "spans": [
+            {
+              "request_id": "q4",
+              "char_start": 33,
+              "char_end": 53,
+              "excerpt": "2026-11-02T09:23:26Z"
+            }
+          ],
+          "facts": {
+            "pattern": "iso_timestamp",
+            "message_index": 0,
+            "varying_chars": 5,
+            "group_size": 6,
+            "distinct_ratio": 1.0
+          }
+        }
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q5",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": {
+        "reference_request_id": "q4",
+        "token_index": 22,
+        "char_index": 48,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The varying text matches the iso_timestamp pattern.",
+          "spans": [
+            {
+              "request_id": "q5",
+              "char_start": 33,
+              "char_end": 53,
+              "excerpt": "2026-11-02T09:26:33Z"
+            }
+          ],
+          "facts": {
+            "pattern": "iso_timestamp",
+            "message_index": 0,
+            "varying_chars": 5,
+            "group_size": 6,
+            "distinct_ratio": 1.0
+          }
+        }
+      }
+    },
+    {
+      "provenance": "simulated",
+      "request_id": "q6",
+      "template_id": "harbor-support",
+      "cached_tokens": 0,
+      "reusable_prefix_tokens": 128,
+      "tokens_lost": 128,
+      "divergence": {
+        "reference_request_id": "q5",
+        "token_index": 22,
+        "char_index": 48,
+        "segment_kind": "message",
+        "message_index": 0,
+        "tool_index": null,
+        "role": "system",
+        "in_tool_schema": false
+      },
+      "cause": {
+        "label": "dynamic_field",
+        "evidence": {
+          "rule": "dynamic_field.volatile_pattern",
+          "detail": "The varying text matches the iso_timestamp pattern.",
+          "spans": [
+            {
+              "request_id": "q6",
+              "char_start": 33,
+              "char_end": 53,
+              "excerpt": "2026-11-02T09:29:40Z"
+            }
+          ],
+          "facts": {
+            "pattern": "iso_timestamp",
+            "message_index": 0,
+            "varying_chars": 5,
+            "group_size": 6,
+            "distinct_ratio": 1.0
+          }
+        }
+      }
+    }
+  ],
+  "recommendations": [
+    {
+      "template_id": "harbor-support",
+      "steps": [
+        {
+          "rule": "move_dynamic_field_late",
+          "cause": "dynamic_field",
+          "applied": true,
+          "message_index": 0,
+          "detail": "Move the text that changes per request in message 0 (e.g. \"Current time: 2026-11-02T09:14:05Z\") to the start of the final user message, so everything before it stays the same across requests."
+        }
+      ],
+      "before": {
+        "provenance": "simulated",
+        "request_count": 6,
+        "prompt_tokens": 959,
+        "cached_tokens": 0,
+        "hit_count": 0,
+        "hit_rate": 0.0,
+        "cached_token_share": 0.0
+      },
+      "after": {
+        "provenance": "simulated",
+        "request_count": 6,
+        "prompt_tokens": 959,
+        "cached_tokens": 640,
+        "hit_count": 5,
+        "hit_rate": 0.8333333333333334,
+        "cached_token_share": 0.6673618352450469
+      },
+      "example_request_id": "q1",
+      "prompt_diff": "--- q1 (original)\n+++ q1 (recommended)\n@@ -1,3 +1,3 @@\n <|im_start|>system\n-Current time: 2026-11-02T09:14:05Z\n+\n You are the support assistant for Harbor Books, an online bookshop.\n@@ -12,2 +12,4 @@\n <|im_start|>user\n+Current time: 2026-11-02T09:14:05Z\n+\n How long does standard shipping take?<|im_end|>\n"
+    }
+  ],
+  "overall_after": {
+    "provenance": "simulated",
+    "request_count": 6,
+    "prompt_tokens": 959,
+    "cached_tokens": 640,
+    "hit_count": 5,
+    "hit_rate": 0.8333333333333334,
+    "cached_token_share": 0.6673618352450469
+  },
+  "cost_estimate": null,
+  "verification": {
+    "provenance": "measured",
+    "engine": {
+      "tokenizer_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+      "block_size": 32,
+      "chat_template_hash": "sha256:cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
+    },
+    "trials": 2,
+    "original": {
+      "provenance": "measured",
+      "stats": {
+        "provenance": "measured",
+        "request_count": 6,
+        "prompt_tokens": 959,
+        "cached_tokens": 0,
+        "hit_count": 0,
+        "hit_rate": 0.0,
+        "cached_token_share": 0.0
+      },
+      "ttft_median_s": 0.6416800877499895
+    },
+    "recommended": {
+      "provenance": "measured",
+      "stats": {
+        "provenance": "measured",
+        "request_count": 6,
+        "prompt_tokens": 959,
+        "cached_tokens": 640,
+        "hit_count": 5,
+        "hit_rate": 0.8333333333333334,
+        "cached_token_share": 0.6673618352450469
+      },
+      "ttft_median_s": 0.20272286399998052
+    },
+    "agreement": {
+      "provenance": "measured",
+      "threshold": 0.95,
+      "judge": "none",
+      "overall_rate": 0.6666666666666666,
+      "templates": [
+        {
+          "provenance": "measured",
+          "template_id": "harbor-support",
+          "request_count": 6,
+          "agreed": 4,
+          "rate": 0.6666666666666666,
+          "cached_tokens_original": 0,
+          "cached_tokens_recommended": 640,
+          "win": false
+        }
+      ]
+    },
+    "simulation_gap": {
+      "original": {
+        "simulated": {
+          "provenance": "simulated",
+          "request_count": 6,
+          "prompt_tokens": 959,
+          "cached_tokens": 0,
+          "hit_count": 0,
+          "hit_rate": 0.0,
+          "cached_token_share": 0.0
+        },
+        "flagged_request_ids": [],
+        "prompt_mismatch_request_ids": []
+      },
+      "recommended": {
+        "simulated": {
+          "provenance": "simulated",
+          "request_count": 6,
+          "prompt_tokens": 959,
+          "cached_tokens": 640,
+          "hit_count": 5,
+          "hit_rate": 0.8333333333333334,
+          "cached_token_share": 0.6673618352450469
+        },
+        "flagged_request_ids": [],
+        "prompt_mismatch_request_ids": []
+      }
+    }
+  }
+}

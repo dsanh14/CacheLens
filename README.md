@@ -135,6 +135,13 @@ uv run cachelens verify trace.jsonl -o verified.json \
 
 `--vllm-url`, `--revision`, `--block-size` (the server's) and `--restart-command` are required. The revision shown is the one the CI gate pins for the default `Qwen/Qwen2.5-0.5B-Instruct` model. Use the revision your server was started with. A recommendation counts as a win only when the recommended prompts cached more tokens and the outputs agree at least `--threshold` of the time (0.95 by default). The measured results land in the `verification` block of the `AnalysisResult`, labeled `measured`. It needs a running vLLM server, but no GPU: the official vLLM CPU image works ([gate results](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify-gate.md)). See [`docs/specs/verify.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify.md).
 
+## Sample report
+
+A [public synthetic sample](https://dsanh14.github.io/CacheLens/) demonstrates
+the report's evidence and recommendations. First deployment is pending Pages
+enablement and the merged workflow; [reproduction and setup](https://github.com/dsanh14/CacheLens/blob/main/docs/sample/README.md)
+are documented. Its numbers are simulated, with dated cost estimates.
+
 ## Evaluation
 
 - **Miss classifier:** [`docs/eval/classifier.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/eval/classifier.md) reports per-class precision, recall and F1, plus confusion matrices, on held-out synthetic seeds. Regenerate it with `uv run python -m cachelens.eval.classifier --out docs/eval/classifier.md`.

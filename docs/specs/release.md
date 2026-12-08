@@ -49,15 +49,19 @@ The workflow builds both files and rejects unexpected sdist paths.
 
 ## Publish
 
-1. Have the teammate review and merge the public README PR (#56) and the
-   CAC-36 first-release preparation PR to `main`. Confirm CI passes and
-   `pyproject.toml` still declares version `0.0.1`.
-2. Confirm the pending publisher's fields above, then tag the reviewed
-   `main` commit. These commands leave the current checkout in place:
+1. Marc reviews and merges Diego's public README PR (#56). Then Diego
+   reviews and merges Marc's first-release preparation PR (#57) to `main`.
+   Retarget #57 to `main` after #56 merges if GitHub has not done so.
+2. Fetch `origin`, record the full SHA of the intended release commit on
+   `main`, and confirm its CI passes and its `pyproject.toml` version is
+   `0.0.1`. Confirm the publisher fields above and obtain Marc's explicit
+   authorization to publish that exact SHA. Replace the placeholder below
+   with that approved SHA; do not substitute a moving branch name:
 
    ```sh
-   git fetch origin
-   git tag -a v0.0.1 origin/main -m "CacheLens 0.0.1"
+   release_commit=PASTE_APPROVED_FULL_COMMIT_SHA
+   git merge-base --is-ancestor "$release_commit" origin/main
+   git tag -a v0.0.1 "$release_commit" -m "CacheLens 0.0.1"
    git push origin v0.0.1
    ```
 
@@ -76,10 +80,13 @@ The workflow builds both files and rejects unexpected sdist paths.
    "$release_check/venv/bin/python" -m pip install --index-url https://pypi.org/simple cachelens-cli==0.0.1
    "$release_check/venv/bin/cachelens" --version
    "$release_check/venv/bin/cachelens" --help
+   "$release_check/venv/bin/cachelens" synth -o trace.jsonl -n 24 -t 3 --seed 7
+   "$release_check/venv/bin/cachelens" analyze trace.jsonl -o result.json
+   "$release_check/venv/bin/cachelens" report result.json -o report.html
    ```
 
-   Expect `cachelens 0.0.1`. Also run the README's analyze/report quickstart
-   on a sample log; the first analysis may download its tokenizer.
+   Expect `cachelens 0.0.1` and a readable `report.html`. Every command above
+   uses the fresh install; the first analysis may download its tokenizer.
 5. Record the successful workflow and clean-install result before marking
    CAC-36 Done in Linear.
 

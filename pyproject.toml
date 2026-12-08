@@ -17,6 +17,12 @@ dependencies = [
     "typer>=0.12",
 ]
 
+[project.urls]
+Homepage = "https://github.com/dsanh14/CacheLens"
+Source = "https://github.com/dsanh14/CacheLens"
+Issues = "https://github.com/dsanh14/CacheLens/issues"
+Changelog = "https://github.com/dsanh14/CacheLens/releases"
+
 [project.scripts]
 cachelens = "cachelens.cli:app"
 

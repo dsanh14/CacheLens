@@ -371,6 +371,8 @@ def test_report_verification_ttft_is_not_presented_as_a_benchmark(verified):
     doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
     note = doc.block("verification-ttft-note")
     assert "3 trials" in note
+    assert "median across requests" in note
+    assert "request's median" in note
     assert "not a benchmark" in note
 
 
@@ -442,3 +444,33 @@ def test_report_simulation_gap_puts_simulated_beside_measured_and_escapes_ids(ve
     assert "1 flagged" in recommended and hostile in recommended
     assert "2 prompt mismatches" in recommended and f"r1, {hostile}" in recommended
     assert not any(tag == "img" for tag, _ in doc.tags)
+
+
+@pytest.mark.parametrize(
+    ("threshold", "win", "comparison"),
+    [
+        (0.5001, False, "below threshold"),
+        (0.5, True, "meets threshold"),
+        (0.4999, True, "meets threshold"),
+    ],
+)
+def test_report_threshold_comparison_uses_unrounded_values(verified, threshold, win, comparison):
+    # Identical rounded percentages still explain which side of the threshold earned the verdict.
+    agreement = verified["verification"]["agreement"]
+    agreement.update(threshold=threshold, overall_rate=0.5)
+    agreement["templates"][0].update(agreed=1, rate=0.5, win=win)
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    row = doc.block("verification-template-1")
+    assert "50.0% agreement, threshold 50.0%" in row
+    assert f"{comparison} (unrounded)" in row
+    assert ("No win" in row) is not win
+    assert f"{comparison} (unrounded)" in doc.block("verification-overall-agreement")
+
+
+def test_report_gap_explains_per_request_cached_token_counts(verified):
+    # The flag's block-sized threshold applies to request token counts, not aggregate shares.
+    doc = HTMLView(render_report(AnalysisResult.model_validate(verified)))
+    note = doc.block("verification-gap-note")
+    assert "aggregate" in note
+    assert "per-request cached-token counts" in note
+    assert "more than one block" in note

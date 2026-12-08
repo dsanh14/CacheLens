@@ -189,13 +189,14 @@ dd { margin: 0 0 12px; }
         <td>{{ "%.2f"|format(m.ttft_median_s) }} s</td></tr>{% endfor %}
     </tbody>
   </table></div>
-  <p class="muted" id="verification-ttft-note">TTFT is the median wall-clock time to first token over
-    {{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} on a shared CPU runner. It shows the direction of the change, not a benchmark.</p>
+  <p class="muted" id="verification-ttft-note">TTFT is the median across requests of each request's median wall-clock time to first token over
+    {{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} on a shared CPU runner. It is not a benchmark.</p>
   {% set agreement = v.agreement %}
   <div id="verification-agreement">
     <h3>Behavior agreement</h3>
-    <p>Overall: <strong>{% if agreement.overall_rate is not none %}{{ percent(agreement.overall_rate) }}{% else %}not available{% endif %}</strong>
-      · threshold {{ percent(agreement.threshold) }} · judge: {{ agreement.judge }} {{ badge(agreement.provenance) }}</p>
+    <p id="verification-overall-agreement">Overall: <strong>{% if agreement.overall_rate is not none %}{{ percent(agreement.overall_rate) }}{% else %}not available{% endif %}</strong>
+      · threshold {{ percent(agreement.threshold) }}{% if agreement.overall_rate is not none %}
+      · {{ "below threshold" if agreement.overall_rate < agreement.threshold else "meets threshold" }} (unrounded){% endif %} · judge: {{ agreement.judge }} {{ badge(agreement.provenance) }}</p>
     {% if agreement.templates %}
     <div class="table-wrap"><table>
       <thead><tr><th scope="col">Template</th><th scope="col">Verdict</th><th scope="col">Agreement</th>
@@ -203,7 +204,8 @@ dd { margin: 0 0 12px; }
       <tbody>{% for t in agreement.templates %}
         <tr id="verification-template-{{ loop.index }}"><td><strong>{{ t.template_id }}</strong></td>
           <td>{{ badge("Win" if t.win else "No win") }}<br>
-            <small>{{ percent(t.rate) }} agreement, threshold {{ percent(agreement.threshold) }}</small></td>
+            <small>{{ percent(t.rate) }} agreement, threshold {{ percent(agreement.threshold) }}
+              · {{ "below threshold" if t.rate < agreement.threshold else "meets threshold" }} (unrounded)</small></td>
           <td>{{ t.agreed }} of {{ t.request_count }} requests</td>
           <td>{{ t.cached_tokens_original|thousands }} → {{ t.cached_tokens_recommended|thousands }} tokens</td></tr>{% endfor %}
       </tbody>
@@ -213,9 +215,10 @@ dd { margin: 0 0 12px; }
       prompts cached more tokens. Agreement below the threshold means the recommended prompts changed the model's answers.</p>
   </div>
   <h3>Simulation gap</h3>
-  <p class="muted">Each variant's cached-token share, simulated the way the replay ran, next to what the replay
-    measured. A request is flagged when the two differ by more than one block, and is a prompt mismatch when the
-    engine and the renderer counted different prompt tokens.</p>
+  <p class="muted" id="verification-gap-note">Each variant's aggregate cached-token share, simulated the way the replay ran,
+    next to what the replay measured. A request is flagged when the absolute difference between its simulated and measured
+    per-request cached-token counts is more than one block. A prompt mismatch means the engine and renderer counted
+    different prompt tokens.</p>
   <ul>{% for name, label in [("original", "Original"), ("recommended", "Recommended")] %}{% set gap = v.simulation_gap[name] %}
     <li id="gap-{{ name }}"><strong>{{ label }}</strong>:
       simulated {{ percent(gap.simulated.cached_token_share) }} {{ badge(gap.simulated.provenance) }}

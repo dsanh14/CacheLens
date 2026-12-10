@@ -1,0 +1,111 @@
+name: K2 CPU compatibility experiment
+
+on:
+  push:
+    branches: [CAC-44-k2-cpu-compatibility]
+    paths: [.github/workflows/k2-cpu-compatibility.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k2-cpu-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/CAC-44-k2-cpu-compatibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      K2_MODEL: IFM/K2-Horizon-0.9B
+      K2_REVISION: 6b4f28e81b8a77c8b44465a93a452eea198d4ceb
+      K2_VLLM_SOURCE: 6a2961faaeb62a3adb95eee636a4c5d5e2b3865f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Record hardware and exact experiment sources
+        run: |
+          mkdir -p k2-artifacts
+          lscpu > k2-artifacts/cpu.txt
+          free -h > k2-artifacts/memory.txt
+          df -h > k2-artifacts/disk.txt
+          uv run --no-sync python - <<'PY'
+          import json, os
+          from pathlib import Path
+          Path("k2-artifacts/sources.json").write_text(json.dumps({
+              "model": os.environ["K2_MODEL"],
+              "model_revision": os.environ["K2_REVISION"],
+              "vllm_repository": "https://github.com/tanyuqian/vllm",
+              "vllm_revision": os.environ["K2_VLLM_SOURCE"],
+              "model_card_revision": "d9fd5f11 (unresolvable; not used)",
+              "scope": "CPU generation and cache capability, not answer quality",
+          }, indent=2) + "\n")
+          PY
+      - name: Fetch the pinned fork containing native K2 support
+        run: |
+          git init k2-vllm
+          git -C k2-vllm remote add origin https://github.com/tanyuqian/vllm.git
+          git -C k2-vllm fetch --depth 1 origin "$K2_VLLM_SOURCE"
+          git -C k2-vllm checkout --detach FETCH_HEAD
+          test "$(git -C k2-vllm rev-parse HEAD)" = "$K2_VLLM_SOURCE"
+          test -f k2-vllm/vllm/model_executor/models/k2_horizon.py
+      - name: Build the fork's CPU runtime
+        timeout-minutes: 40
+        run: |
+          docker build --progress=plain --file k2-vllm/docker/Dockerfile.cpu \
+            --target vllm-openai --build-arg max_jobs=2 \
+            --tag cachelens-k2-cpu:probe k2-vllm 2>&1 | tee k2-artifacts/build.log
+          docker image inspect cachelens-k2-cpu:probe > k2-artifacts/image.json
+      - name: Start a bounded CPU server
+        timeout-minutes: 12
+        run: |
+          docker run -d --name cachelens-k2 --shm-size=1g \
+            -p 127.0.0.1:8000:8000 \
+            -e VLLM_CPU_KVCACHE_SPACE=1 -e OMP_NUM_THREADS=2 \
+            -e VLLM_CPU_OMP_THREADS_BIND=auto \
+            cachelens-k2-cpu:probe "$K2_MODEL" --revision "$K2_REVISION" \
+            --trust-remote-code --dtype float32 --max-model-len 1024 \
+            --max-num-seqs 1 --block-size 32 --enable-prefix-caching --enforce-eager
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' cachelens-k2)" != true ]; then exit 1; fi
+            sleep 5
+          done
+          echo 'K2 CPU engine startup timed out'
+          exit 1
+      - name: Measure actual generation and prefix-cache counters
+        timeout-minutes: 15
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os, sys
+          from scripts import verify_gate
+          verify_gate.MODEL = os.environ["K2_MODEL"]
+          verify_gate.REVISION = os.environ["K2_REVISION"]
+          verify_gate.IMAGE = "local CPU build from tanyuqian/vllm@" + os.environ["K2_VLLM_SOURCE"]
+          sys.argv = ["k2-cpu-gate", "--block-size", "32", "--output", "k2-artifacts/gate-result.json"]
+          raise SystemExit(verify_gate.main())
+          PY
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p k2-artifacts
+          docker logs cachelens-k2 > k2-artifacts/server.log 2>&1 || true
+          docker inspect -f '{{json .State}}' cachelens-k2 > k2-artifacts/container-state.json || true
+          df -h > k2-artifacts/disk-after.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: k2-cpu-compatibility
+          path: k2-artifacts/
+          retention-days: 14
+      - name: Stop the experiment server
+        if: always()
+        run: docker rm -f cachelens-k2 || true

@@ -138,8 +138,7 @@ uv run cachelens verify trace.jsonl -o verified.json \
 ## Sample report
 
 A [public synthetic sample](https://dsanh14.github.io/CacheLens/) demonstrates
-the report's evidence and recommendations. First deployment is pending Pages
-enablement and the merged workflow; [reproduction and setup](https://github.com/dsanh14/CacheLens/blob/main/docs/sample/README.md)
+the report's evidence and recommendations. [Reproduction and setup](https://github.com/dsanh14/CacheLens/blob/main/docs/sample/README.md)
 are documented. Its numbers are simulated, with dated cost estimates.
 
 ## Evaluation

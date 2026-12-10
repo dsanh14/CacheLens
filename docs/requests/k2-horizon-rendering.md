@@ -11,8 +11,13 @@ remote Python code. However, `metadata.unmapped_segment_rate` is **0.5**, versus
 The experimental simulated cache share is 57.18% → 78.10%; these are not engine
 measurements or evidence of a behavioral win. A follow-up pinned-tokenizer
 inspection mapped all 24 system and 24 user messages; all 48 tool definitions
-were unmapped. K2's default tool format is XML, while the renderer's tool locator
-looks for complete `json.dumps(tool, ensure_ascii=False)` strings in scaffolding.
+were unmapped. K2 defaults to Markdown tool definitions (`tool_presentation_format`),
+while its separate generated tool-call format defaults to XML. The renderer's tool
+locator looks for complete `json.dumps(tool, ensure_ascii=False)` strings in
+scaffolding. Changing only `tool_presentation_format` from `markdown` to `json`
+in a local diagnostic rendered all 96 segments with zero unmapped segments.
+Any application setting for that option must also be applied to the real engine;
+passing the mapping probe alone does not establish simulator/engine fidelity.
 
 Before a model migration, inspect the K2 chat template against the renderer's
 placeholder/scaffolding alignment and establish which transformed or tool

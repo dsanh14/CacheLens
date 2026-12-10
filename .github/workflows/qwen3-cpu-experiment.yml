@@ -1,0 +1,109 @@
+name: Qwen3 CPU verification experiment
+
+on:
+  push:
+    branches: [CAC-44-qwen3-cpu-experiment]
+    paths:
+      - .github/workflows/qwen3-cpu-experiment.yml
+      - scripts/qwen3_cpu_experiment.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qwen3-cpu-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/CAC-44-qwen3-cpu-experiment'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EXPERIMENT_MODEL: Qwen/Qwen3-0.6B
+      EXPERIMENT_REVISION: c1899de289a04d12100db370d81485cdf75e47ca
+      CPU_IMAGE: vllm/vllm-openai-cpu@sha256:827ef38187f9b52f2bb838695ef815ec5b65f4bf3e4c061b002b2b0a19cb0701
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Prepare the pinned non-thinking tokenizer configuration
+        run: |
+          mkdir -p qwen3-artifacts
+          lscpu > qwen3-artifacts/cpu.txt
+          uv run --no-sync python - <<'PY'
+          import hashlib, json, os, urllib.request
+          from pathlib import Path
+          model, revision = os.environ["EXPERIMENT_MODEL"], os.environ["EXPERIMENT_REVISION"]
+          target = Path("qwen3-tokenizer")
+          target.mkdir()
+          for name in ("config.json", "tokenizer_config.json", "tokenizer.json", "vocab.json", "merges.txt"):
+              with urllib.request.urlopen(f"https://huggingface.co/{model}/resolve/{revision}/{name}", timeout=60) as response:
+                  (target / name).write_bytes(response.read())
+          path = target / "tokenizer_config.json"
+          config = json.loads(path.read_text())
+          template = "{%- set enable_thinking = false -%}\n" + config["chat_template"]
+          config["chat_template"] = template
+          path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
+          (target / "chat_template.jinja").write_text(template)
+          Path("qwen3-artifacts/chat_template.jinja").write_text(template)
+          Path("qwen3-artifacts/configuration.json").write_text(json.dumps({
+              "model": model, "revision": revision, "enable_thinking": False,
+              "chat_template_hash": "sha256:" + hashlib.sha256(template.encode()).hexdigest(),
+              "image": os.environ["CPU_IMAGE"], "block_size": 32,
+              "context": 1024, "dtype": "float32", "trials": 2, "max_tokens": 32,
+          }, indent=2) + "\n")
+          PY
+      - name: Start Qwen3 on the existing pinned CPU runtime
+        timeout-minutes: 12
+        run: |
+          docker run -d --name cachelens-qwen3 --shm-size=1g \
+            -p 127.0.0.1:8000:8000 -v "$PWD/qwen3-tokenizer:/qwen3-tokenizer:ro" \
+            -e VLLM_CPU_KVCACHE_SPACE=1 -e OMP_NUM_THREADS=2 \
+            -e VLLM_CPU_OMP_THREADS_BIND=auto \
+            "$CPU_IMAGE" "$EXPERIMENT_MODEL" --revision "$EXPERIMENT_REVISION" \
+            --tokenizer /qwen3-tokenizer --chat-template /qwen3-tokenizer/chat_template.jinja \
+            --dtype float32 --max-model-len 1024 --max-num-seqs 1 \
+            --block-size 32 --enable-prefix-caching --enforce-eager
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' cachelens-qwen3)" != true ]; then exit 1; fi
+            sleep 5
+          done
+          echo 'Qwen3 CPU engine startup timed out'
+          exit 1
+      - name: Check real CPU generation and prefix-cache counters
+        timeout-minutes: 12
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os, sys
+          from scripts import verify_gate
+          verify_gate.MODEL = os.environ["EXPERIMENT_MODEL"]
+          verify_gate.REVISION = os.environ["EXPERIMENT_REVISION"]
+          sys.argv = ["qwen3-gate", "--block-size", "32", "--output", "qwen3-artifacts/gate-result.json"]
+          raise SystemExit(verify_gate.main())
+          PY
+      - name: Verify both fixture variants with complete non-thinking answers
+        timeout-minutes: 18
+        run: uv run --no-sync python -m scripts.qwen3_cpu_experiment
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p qwen3-artifacts
+          docker logs cachelens-qwen3 > qwen3-artifacts/server.log 2>&1 || true
+          docker inspect -f '{{json .State}}' cachelens-qwen3 > qwen3-artifacts/container-state.json || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: qwen3-cpu-experiment
+          path: qwen3-artifacts/
+          retention-days: 14
+      - name: Stop the experiment server
+        if: always()
+        run: docker rm -f cachelens-qwen3 || true

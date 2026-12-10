@@ -9,7 +9,10 @@ sample using IFM/K2-Horizon-0.9B tokenizer data at revision
 remote Python code. However, `metadata.unmapped_segment_rate` is **0.5**, versus
 **0.0** with the original Qwen tokenizer on the same `docs/sample/trace.jsonl`.
 The experimental simulated cache share is 57.18% → 78.10%; these are not engine
-measurements or evidence of a behavioral win.
+measurements or evidence of a behavioral win. A follow-up pinned-tokenizer
+inspection mapped all 24 system and 24 user messages; all 48 tool definitions
+were unmapped. K2's default tool format is XML, while the renderer's tool locator
+looks for complete `json.dumps(tool, ensure_ascii=False)` strings in scaffolding.
 
 Before a model migration, inspect the K2 chat template against the renderer's
 placeholder/scaffolding alignment and establish which transformed or tool

@@ -64,6 +64,14 @@ Note (Diego, 2026-10-24): Claude's own tests for the "strict" loader covered fie
 
 ## Marc
 
+- **2026-12-10 — specify model mode and completion evidence (Codex-assisted).**
+  The Qwen3 CPU trial used an explicit non-thinking template, checked its token
+  rendering against the official option, and rejected truncated evaluated answers
+  before agreement. The run completed successfully but agreement was 5/6, below
+  the 0.95 win threshold; a read-book return answer was also wrong in both variants.
+  Prompting lesson: require the exact model/configuration, complete response
+  evidence and separate correctness checks before calling a model an improvement.
+
 - **2026-12-08 — public absence does not prove private setup is missing (Codex-assisted).**
   The package's PyPI endpoint returned 404, but Marc's account activity showed
   a pending publisher already existed. Pending publishers create the project

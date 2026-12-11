@@ -1,0 +1,64 @@
+<div id="verification-task-checks">
+  <h3>Completion and task checks</h3>
+  {% if review is none %}
+  <p id="verification-completion">Completion status not recorded. Attach the matching review JSON
+    to inspect completion details.</p>
+  <p id="verification-review-state" class="review-state">Task checks not evaluated.</p>
+  {% else %}
+  <p id="verification-completion"><strong>{{ review.completion_total }} evaluated outputs completed</strong>
+    across both variants and every trial · output budget {{ review.max_output_tokens }} tokens per output.</p>
+  <p id="verification-review-state" class="review-state {{ review.state }}">
+    {% if review.state == "review_required" %}<strong>Task checks passed — human review required</strong>
+    {% elif review.state == "failed" %}<strong>Task check failed</strong>
+    {% elif review.state == "passed" %}<strong>Task checks passed</strong>
+    {% else %}Task checks not evaluated.{% endif %}
+  </p>
+  {% if review.description is not none %}
+  <p>{{ review.description }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Prompts</th><th scope="col">Requests passing every trial</th>
+      <th scope="col">Individual trial outputs passing</th></tr></thead>
+    <tbody>{% for name, label in [("original", "Original"), ("recommended", "Recommended")] %}
+      {% set score = review[name] %}
+      <tr id="task-{{ name }}"><td>{{ label }}</td>
+        <td>{{ score.passed }} of {{ score.total }}{% if score.rate is not none %}
+          · {{ percent(score.rate) }}{% endif %}</td>
+        <td>{{ score.trial_passed }} of {{ score.trial_total }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="muted">These are supplied acceptance checks, not proof of general equivalence.
+    Differing accepted outputs require human review. This report does not record approval or
+    change the strict comparison verdict below.</p>
+  {% else %}
+  <p class="muted">No explicit task expectations were supplied. Complete generation alone does
+    not establish task correctness.</p>
+  {% endif %}
+  {% if review.varying_request_ids %}
+  <p class="review-state review_required">Outputs also differed between repeated trials for:
+    {{ review.varying_request_ids|join(", ") }}. Inspect all trials before drawing conclusions.</p>
+  {% endif %}
+  <h3>Per-request review evidence</h3>
+  {% for row in review.requests %}
+  <details id="review-request-{{ loop.index }}">
+    <summary>{{ row.request_id }} · {{ row.template_id }}</summary>
+    {% if row.checker is not none %}
+    <p>Check: <code>{{ row.checker }}</code> · supplied expectation:</p>
+    <pre><code>{{ row.expectation }}</code></pre>
+    {% else %}<p>Task check: not evaluated.</p>{% endif %}
+    {% for before in row.original %}{% set trial_index = loop.index %}
+    <h4>Trial {{ trial_index }}</h4>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Original</th><th scope="col">Recommended</th></tr></thead>
+      <tbody><tr>{% for sample in [before, row.recommended[trial_index - 1]] %}
+        <td><p>finish reason: {{ sample.finish_reason }} · output tokens: {{ sample.completion_tokens }}</p>
+          <pre><code>{{ sample.output_text }}</code></pre>
+          {% if sample.passed is none %}<p class="muted">Task check not evaluated.</p>
+          {% elif sample.passed %}<p>Supplied task check passed.</p>
+          {% else %}<p><strong>Task check failed:</strong> {{ sample.failure }}</p>{% endif %}</td>
+      {% endfor %}</tr></tbody>
+    </table></div>
+    {% endfor %}
+  </details>
+  {% endfor %}
+  {% endif %}
+</div>

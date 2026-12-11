@@ -51,6 +51,9 @@ summary { cursor: pointer; font-weight: 600; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f4f1;
       border: 1px solid var(--line); padding: 16px; border-radius: 6px; font-size: .82rem; }
 .empty { padding: 20px 0; color: var(--muted); }
+.review-state { padding: 12px 16px; border-left: 4px solid var(--muted); background: #f5f5f2; }
+.review-state.failed { border-color: #a82e2e; background: #fff1ee; }
+.review-state.review_required { border-color: #a36b12; background: #fff8e7; }
 footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: .8rem;
          color: var(--muted); }
 code, dd { overflow-wrap: anywhere; }
@@ -191,16 +194,20 @@ dd { margin: 0 0 12px; }
     </tbody>
   </table></div>
   <p class="muted" id="verification-ttft-note">TTFT is the median across requests of each request's median wall-clock time to first token over
-    {{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} on a shared CPU runner. It is not a benchmark.</p>
+    {{ v.trials }} {{ "trial" if v.trials == 1 else "trials" }} in the recorded CPU environment.
+    These timings depend on the workload and machine; this is not a benchmark.</p>
+  {% include "review.html" %}
   {% set agreement = v.agreement %}
   <div id="verification-agreement">
-    <h3>Behavior agreement</h3>
+    <h3>Strict output agreement</h3>
+    <p class="muted">Compares parsed JSON values or text after Unicode and whitespace normalization,
+      with any recorded additional judge named below. This is not an answer-accuracy score.</p>
     <p id="verification-overall-agreement">Overall: <strong>{% if agreement.overall_rate is not none %}{{ percent(agreement.overall_rate) }}{% else %}not available{% endif %}</strong>
       · threshold {{ percent(agreement.threshold) }}{% if agreement.overall_rate is not none %}
       · {{ "below threshold" if agreement.overall_rate < agreement.threshold else "meets threshold" }} (unrounded){% endif %} · judge: {{ agreement.judge }} {{ badge(agreement.provenance) }}</p>
     {% if agreement.templates %}
     <div class="table-wrap"><table>
-      <thead><tr><th scope="col">Template</th><th scope="col">Verdict</th><th scope="col">Agreement</th>
+      <thead><tr><th scope="col">Template</th><th scope="col">Strict comparison verdict</th><th scope="col">Agreement</th>
         <th scope="col">Cached tokens, original → recommended</th></tr></thead>
       <tbody>{% for t in agreement.templates %}
         <tr id="verification-template-{{ loop.index }}"><td><strong>{{ t.template_id }}</strong></td>
@@ -213,7 +220,8 @@ dd { margin: 0 0 12px; }
     </table></div>
     {% else %}<p class="empty">No templates were replayed.</p>{% endif %}
     <p class="muted">A template wins only when its agreement meets the threshold and its recommended
-      prompts cached more tokens. Agreement below the threshold means the recommended prompts changed the model's answers.</p>
+      prompts cached more tokens. A mismatch can reflect wording differences or substantive changes.
+      Task checks are separate and never upgrade a recorded No win.</p>
   </div>
   <h3>Simulation gap</h3>
   <p class="muted" id="verification-gap-note">Each variant's aggregate cached-token share, simulated the way the replay ran,

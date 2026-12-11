@@ -120,6 +120,37 @@ def test_report_rejects_invalid_analysis_before_creating_output(tmp_path, conten
     assert not output.exists()
 
 
+def test_report_rejects_a_review_bound_to_different_result_bytes(tmp_path):
+    # Even semantically similar JSON cannot receive measurements from an unrelated attachment.
+    from test_review import review_bundle
+
+    _, data, review = review_bundle()
+    source, attachment, output = [tmp_path / name for name in ["v.json", "review.json", "out.html"]]
+    source.write_bytes(data + b"\n")
+    attachment.write_text(review.model_dump_json())
+    run = RUNNER.invoke(
+        app, ["report", str(source), "--review", str(attachment), "-o", str(output)]
+    )
+    assert run.exit_code == 2 and "digest" in run.output
+    assert not output.exists()
+
+
+def test_report_force_cannot_replace_the_review_attachment(tmp_path):
+    # Both analysis and attached evidence are input files protected from --force.
+    from test_review import review_bundle
+
+    _, data, review = review_bundle()
+    source, attachment = tmp_path / "v.json", tmp_path / "review.json"
+    source.write_bytes(data)
+    attachment.write_text(review.model_dump_json())
+    before = attachment.read_bytes()
+    run = RUNNER.invoke(
+        app, ["report", str(source), "--review", str(attachment), "-o", str(attachment), "--force"]
+    )
+    assert run.exit_code == 2 and "input" in run.output
+    assert attachment.read_bytes() == before
+
+
 def test_report_missing_input_or_output_parent_is_a_cli_error(analysis_file, tmp_path):
     # Missing input and unwritable output locations have visible errors instead of success.
     output = tmp_path / "missing" / "report.html"

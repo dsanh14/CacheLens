@@ -17,6 +17,7 @@ import typer
 
 import cachelens
 from cachelens import result
+from cachelens.artifacts import preflight_destinations, publish_new, write_diagnostics
 from cachelens.render import DEFAULT_TOKENIZER_ID
 
 app = typer.Typer(no_args_is_help=True, help=__doc__)
@@ -69,6 +70,12 @@ def report(
         ),
     ],
     force: Annotated[bool, typer.Option("--force", help="Replace an existing report.")] = False,
+    review: Annotated[
+        Path | None,
+        typer.Option(
+            help="Review JSON bound to this exact analysis file.", exists=True, dir_okay=False
+        ),
+    ] = None,
 ) -> None:
     """Render saved analysis as an offline HTML report; existing files are protected."""
     from cachelens.report import render_report
@@ -78,8 +85,18 @@ def report(
     target = output
     created = False
     try:
-        data = result.AnalysisResult.model_validate_json(analysis.read_text(encoding="utf-8"))
-        content = render_report(data).encode("utf-8")
+        raw = analysis.read_bytes()
+        data = result.AnalysisResult.model_validate_json(raw)
+        attachment = None
+        if review is not None:
+            from cachelens.review import ReviewFile, validate_review
+
+            attachment = validate_review(
+                ReviewFile.model_validate_json(review.read_bytes()), data, raw
+            )
+            if _same_file(output, review):
+                raise typer.BadParameter("output is an input review file", param_hint="'--output'")
+        content = render_report(data, review=attachment).encode("utf-8")
         if force and output.exists() and output.samefile(analysis):
             raise typer.BadParameter(
                 f"{output} is the input analysis file", param_hint="'--output'"
@@ -365,6 +382,18 @@ def verify(
     evidence: Annotated[
         Path | None, typer.Option(help="Also write every trial's raw measurements here (JSON).")
     ] = None,
+    max_output_tokens: Annotated[
+        int, typer.Option(min=1, help="Output budget for each evaluated completion.")
+    ] = 256,
+    checks: Annotated[
+        Path | None,
+        typer.Option(
+            help="Explicit task expectations, one per request.", exists=True, dir_okay=False
+        ),
+    ] = None,
+    review_output: Annotated[
+        Path | None, typer.Option(help="Review JSON; defaults to OUTPUT.review.json.")
+    ] = None,
 ) -> None:
     """Replay the original and recommended prompts on vLLM and record what was measured.
 
@@ -373,6 +402,8 @@ def verify(
     from cachelens.analyze import AnalysisConfig
     from cachelens.records import read_jsonl
     from cachelens.render import Renderer
+    from cachelens.review import build_review, digest, validate_review
+    from cachelens.task_checks import load_checks
     from cachelens.verify import verify as run_verify
     from cachelens.vllm import VllmEngine
 
@@ -380,26 +411,18 @@ def verify(
         raise typer.BadParameter("must start with http:// or https://", param_hint="'--vllm-url'")
     if not shlex.split(restart_command):
         raise typer.BadParameter("must name a command", param_hint="'--restart-command'")
-    for path, hint in ((output, "'--output'"), (evidence, "'--evidence'")):
-        if path is not None and _same_file(path, trace):
-            raise typer.BadParameter("refusing to overwrite the input log", param_hint=hint)
-    if evidence is not None and _same_file(evidence, output):
-        raise typer.BadParameter("must differ from --output", param_hint="'--evidence'")
-    # A replay takes minutes of restarts; a path that can't be written must fail before it.
-    for path, hint in ((output, "'--output'"), (evidence, "'--evidence'")):
-        if path is None:
-            continue
-        if path.is_dir() or not path.parent.is_dir():
-            raise typer.BadParameter(
-                f"{path} must be a file in an existing directory", param_hint=hint
-            )
-        # An existing file is replaced in place; a new one needs a writable directory.
-        target = path if path.exists() else path.parent
-        if not os.access(target, os.W_OK):
-            raise typer.BadParameter(f"{target} is not writable", param_hint=hint)
+    review_output = (
+        review_output if review_output is not None else output.with_suffix(".review.json")
+    )
+    destinations = {"--output": output, "--review-output": review_output}
+    if evidence is not None:
+        destinations["--evidence"] = evidence
     try:
+        preflight_destinations(destinations, [trace, *([checks] if checks is not None else [])])
+        trace_bytes = trace.read_bytes()
         records = read_jsonl(trace)
-    except ValueError as exc:
+        expectations = load_checks(checks, [r.request_id for r in records]) if checks else None
+    except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
     try:
         renderer = Renderer(tokenizer)
@@ -415,7 +438,21 @@ def verify(
         block_size=block_size,
         restart=_restarter(restart_command, url, restart_timeout),
         url=url,
+        max_output_tokens=max_output_tokens,
     )
+    review_config = {
+        "engine": {
+            "tokenizer_id": renderer.tokenizer_id,
+            "revision": revision,
+            "block_size": block_size,
+            "chat_template_hash": renderer.chat_template_hash,
+        },
+        "model": model or tokenizer,
+        "server_url": url,
+        "trials": trials,
+        "max_output_tokens": max_output_tokens,
+        "temperature": 0,
+    }
     config = AnalysisConfig(
         tokenizer_id=tokenizer, block_size=block_size, capacity_blocks=capacity_blocks
     )
@@ -429,7 +466,20 @@ def verify(
             threshold=threshold,
         )
     except _ReplayFailed as exc:
-        typer.echo(f"replay failed: {exc}; nothing was measured and nothing was written", err=True)
+        typer.echo(f"replay failed: {exc}; no verified result was written", err=True)
+        _save_diagnostics(
+            output,
+            {
+                "version": "1.0.0",
+                "state": "error",
+                "result_sha256": None,
+                "trace_sha256": digest(trace_bytes),
+                "configuration": review_config,
+                "checks_json": expectations.source_json if expectations else None,
+                "evidence": engine.evidence,
+                "error": str(exc),
+            },
+        )
         raise typer.Exit(1) from None
     except ValueError as exc:  # nothing to verify, or an engine that differs from the analysis
         typer.echo(f"verify stopped: {exc}", err=True)
@@ -440,18 +490,61 @@ def verify(
         typer.echo("the replay was not a measurement, so no verification was written", err=True)
         raise typer.Exit(1)
     typer.echo(_verification_summary(res.verification))
-    # Evidence first: if a write fails, there is never a verified result without its evidence.
+    published = []
     try:
+        serialized = (res.model_dump_json(indent=2) + "\n").encode()
+        attachment = build_review(
+            result_bytes=serialized,
+            trace_bytes=trace_bytes,
+            checks=expectations,
+            configuration=review_config,
+            evidence=engine.evidence,
+        )
+        task_summary = validate_review(attachment, res, serialized)
+        typer.echo(f"Task checks: {task_summary.state.replace('_', ' ')}")
+        if expectations is not None:
+            for variant in ["original", "recommended"]:
+                score = getattr(task_summary, variant)
+                typer.echo(
+                    f"  {variant}: {score.passed}/{score.total} requests; "
+                    f"{score.trial_passed}/{score.trial_total} trial outputs passed"
+                )
         if evidence is not None:
-            evidence.write_text(json.dumps(engine.evidence, indent=2) + "\n")
+            publish_new(evidence, (json.dumps(engine.evidence, indent=2) + "\n").encode())
+            published.append(str(evidence))
             typer.echo(f"wrote {evidence}")
-        output.write_text(res.model_dump_json(indent=2) + "\n")
-    except OSError as exc:  # the paths were writable before the replay; say so, no traceback
+        publish_new(review_output, (attachment.model_dump_json(indent=2) + "\n").encode())
+        published.append(str(review_output))
+        typer.echo(f"wrote review {review_output}")
+        publish_new(output, serialized)
+    except (OSError, ValueError) as exc:
         typer.echo(
-            f"could not save the result: {exc}; the summary above is all that remains", err=True
+            f"could not save the result: {exc}; no new verified result was published. "
+            f"Evidence/review files already published: {published}",
+            err=True,
+        )
+        _save_diagnostics(
+            output,
+            {
+                "version": "1.0.0",
+                "state": "error",
+                "result_sha256": None,
+                "error": str(exc),
+                "configuration": review_config,
+                "evidence": engine.evidence,
+                "published": published,
+            },
         )
         raise typer.Exit(1) from None
     typer.echo(f"wrote {output}")
+
+
+def _save_diagnostics(output: Path, payload: dict) -> None:
+    try:
+        path = write_diagnostics(output, payload)
+        typer.echo(f"saved failure diagnostics to {path}", err=True)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"could not save failure diagnostics: {exc}", err=True)
 
 
 class _ReplayFailed(Exception):

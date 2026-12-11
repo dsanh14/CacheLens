@@ -28,9 +28,12 @@ class ScriptedEngine:
     fail: ClassVar[Exception | None] = None
     provenance: ClassVar[str] = "measured"
 
-    def __init__(self, renderer, *, model, revision, block_size, restart, url):
+    def __init__(
+        self, renderer, *, model, revision, block_size, restart, url, max_output_tokens=256
+    ):
         self.renderer, self.restart = renderer, restart
         self.options = {"model": model, "revision": revision, "block_size": block_size, "url": url}
+        self.options["max_output_tokens"] = max_output_tokens
         self.evidence = []
         ScriptedEngine.made.append(self)
 
@@ -46,7 +49,29 @@ class ScriptedEngine:
                 "output_text": "ok", "prompt_tokens": sim.prompt_tokens,
                 "cached_tokens": sim.cached_tokens,
             })  # fmt: skip
-        self.evidence.append({"variant": variant, "trials": [{"requests": rows}] * trials})
+        raw = [
+            {
+                **{k: v for k, v in row.items() if k != "ttft_trials_s"},
+                "finish_reason": "stop",
+                "completion_tokens": 2,
+                "stream_complete": True,
+                "stream_error": None,
+            }
+            for row in rows
+        ]
+        self.evidence.append(
+            {
+                "variant": variant,
+                "trials": [
+                    {
+                        "requests": raw,
+                        "queries": sum(r["prompt_tokens"] for r in rows),
+                        "hits": sum(r["cached_tokens"] for r in rows),
+                    }
+                ]
+                * trials,
+            }
+        )
         return ReplayResult.model_validate({
             "variant": variant, "trials": trials, "provenance": self.provenance,
             "engine_info": {
@@ -114,6 +139,7 @@ def test_verify_writes_a_verified_result_and_labels_what_it_prints(trace, tmp_pa
     assert made.options == {
         "model": TINY_TOKENIZER, "revision": "rev-1", "block_size": 16,
         "url": "http://127.0.0.1:8000",
+        "max_output_tokens": 256,
     }  # fmt: skip
 
 
@@ -139,6 +165,96 @@ def test_evidence_is_written_when_asked(trace, tmp_path):
     assert [e["variant"] for e in json.loads(evidence.read_text())] == ["original", "recommended"]
 
 
+def test_output_budget_and_task_checks_produce_a_bound_review(trace, tmp_path, engine):
+    # A complete checked replay persists a review tied to the exact verified JSON bytes.
+    from cachelens.records import read_jsonl
+    from cachelens.review import ReviewFile, validate_review
+
+    checks = tmp_path / "checks.json"
+    checks.write_text(
+        json.dumps(
+            {
+                "version": "1.0.0",
+                "description": "Accept the declared support answer",
+                "requests": {
+                    r.request_id: {"kind": "text_one_of", "answers": ["ok"]}
+                    for r in read_jsonl(trace)
+                },
+            }
+        )
+    )
+    output = tmp_path / "o.json"
+    run = _run(trace, output, "--checks", str(checks), "--max-output-tokens", "73")
+    assert run.exit_code == 0, run.output
+    attachment = ReviewFile.model_validate_json((tmp_path / "o.review.json").read_text())
+    summary = validate_review(
+        attachment, AnalysisResult.model_validate_json(output.read_bytes()), output.read_bytes()
+    )
+    assert summary.original.passed == summary.recommended.passed == 12
+    assert engine.made[0].options["max_output_tokens"] == 73
+
+
+def test_incomplete_task_check_coverage_is_rejected_before_engine_creation(trace, tmp_path, engine):
+    # Wrong expectation coverage cannot consume inference or become an implicit pass.
+    checks = tmp_path / "checks.json"
+    checks.write_text(
+        json.dumps(
+            {
+                "version": "1.0.0",
+                "description": "Missing expectations",
+                "requests": {},
+            }
+        )
+    )
+    run = _run(trace, tmp_path / "o.json", "--checks", str(checks))
+    assert run.exit_code == 2 and "coverage" in run.output
+    assert engine.made == []
+
+
+@pytest.mark.parametrize("option", ["--output", "--evidence", "--review-output"])
+def test_existing_verify_destinations_fail_before_inference(trace, tmp_path, engine, option):
+    # A new attempt cannot overwrite previous results or review evidence.
+    old = tmp_path / "existing.json"
+    old.write_text("keep this file")
+    run = _run(trace, tmp_path / "o.json", option, str(old))
+    assert run.exit_code == 2 and "already exists" in run.output
+    assert old.read_text() == "keep this file"
+    assert engine.made == []
+
+
+def test_failed_replay_preserves_partial_output_in_a_new_diagnostic(trace, tmp_path, monkeypatch):
+    # A truncated request is diagnosable but cannot leave a verified result behind.
+    def fail(self, requests, *, variant, trials):
+        self.evidence.append(
+            {
+                "variant": variant,
+                "trials": [
+                    {
+                        "requests": [
+                            {
+                                "request_id": requests[0].request_id,
+                                "output_text": "unfinished {",
+                                "finish_reason": "length",
+                            }
+                        ]
+                    }
+                ],
+            }
+        )
+        raise ValueError("finish_reason=length")
+
+    monkeypatch.setattr(ScriptedEngine, "replay", fail)
+    output = tmp_path / "o.json"
+    run = _run(trace, output)
+    assert run.exit_code == 1 and not output.exists()
+    diagnostics = list(tmp_path.glob("o.failed-*.json"))
+    assert len(diagnostics) == 1
+    saved = json.loads(diagnostics[0].read_text())
+    assert saved["state"] == "error" and saved["result_sha256"] is None
+    assert saved["evidence"][0]["trials"][0]["requests"][0]["output_text"] == "unfinished {"
+    assert "diagnostic" in run.output
+
+
 @pytest.mark.parametrize("fault", ["clean", "template_variant"])
 def test_nothing_to_verify_writes_nothing(tmp_path, fault):
     output = tmp_path / "o.json"
@@ -148,12 +264,13 @@ def test_nothing_to_verify_writes_nothing(tmp_path, fault):
     assert not output.exists()
 
 
-def test_a_failed_replay_writes_nothing_and_claims_no_measurement(trace, tmp_path, monkeypatch):
+def test_a_failed_replay_does_not_write_a_verified_result(trace, tmp_path, monkeypatch):
+    # Failure diagnostics are permitted, but an incomplete replay is never a verified result.
     monkeypatch.setattr(ScriptedEngine, "fail", TimeoutError("engine did not become healthy"))
     output = tmp_path / "o.json"
     run = _run(trace, output)
     assert run.exit_code == 1
-    assert "replay failed" in run.output and "nothing was measured" in run.output
+    assert "replay failed" in run.output and "no verified result" in run.output
     assert not output.exists()
 
 
@@ -274,17 +391,18 @@ def test_an_output_that_is_a_directory_fails_before_the_replay(trace, tmp_path, 
 
 
 def test_evidence_is_written_before_the_result(trace, tmp_path, monkeypatch):
+    # The final verified JSON is published only after its supporting files exist.
     written = []
-    write_text = cli.Path.write_text
+    publish = cli.publish_new
 
-    def record(self, *args, **kwargs):
-        written.append(self.name)
-        return write_text(self, *args, **kwargs)
+    def record(path, data):
+        written.append(path.name)
+        return publish(path, data)
 
-    monkeypatch.setattr(cli.Path, "write_text", record)
+    monkeypatch.setattr(cli, "publish_new", record)
     run = _run(trace, tmp_path / "o.json", "--evidence", str(tmp_path / "e.json"))
     assert run.exit_code == 0, run.output
-    assert written == ["e.json", "o.json"]
+    assert written == ["e.json", "o.review.json", "o.json"]
 
 
 @pytest.mark.parametrize(
@@ -339,11 +457,12 @@ def test_a_read_only_directory_fails_before_the_replay(trace, tmp_path, option, 
 
 
 def test_a_write_that_fails_after_the_replay_exits_cleanly(trace, tmp_path, monkeypatch):
+    # A publication error is reported cleanly after the measured summary is printed.
     def refuse(self, *args, **kwargs):
         raise OSError("disk full")
 
     output = tmp_path / "o.json"
-    monkeypatch.setattr(cli.Path, "write_text", refuse)
+    monkeypatch.setattr(cli, "publish_new", refuse)
     run = _run(trace, output)
     assert run.exit_code == 1 and isinstance(run.exception, SystemExit)
     assert "could not save the result" in run.output and "disk full" in run.output

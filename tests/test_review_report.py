@@ -44,6 +44,14 @@ def test_legacy_reports_do_not_invent_completion_or_task_evidence():
     assert "shared CPU runner" not in doc.block("verification-ttft-note")
 
 
+def test_report_shows_requested_model_separately_from_a_local_tokenizer():
+    # A local non-thinking tokenizer directory must not obscure which model was requested.
+    result, data, attachment = review_bundle()
+    attachment.configuration.model = "Qwen/Qwen3-0.6B"
+    doc = HTMLView(render_report(result, review=validate_review(attachment, result, data)))
+    assert "Requested model: Qwen/Qwen3-0.6B" in doc.block("verification-completion")
+
+
 def test_a_complete_run_without_checks_has_no_zero_percent_task_score():
     # Missing expectations mean not evaluated, not a measured zero or an inferred pass.
     result, data, attachment = review_bundle()

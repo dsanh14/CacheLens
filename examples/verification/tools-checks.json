@@ -1,0 +1,66 @@
+{
+  "version": "1.0.0",
+  "description": "Explicit acceptance criteria for a synthetic Harbor Books tools workload. These are not production logs.",
+  "requests": {
+    "tools-1": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A101",
+          "new_address": "10 Cedar Lane, Palo Alto, CA 94301"
+        }
+      }
+    },
+    "tools-2": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A102",
+          "new_address": "20 Birch Road, Boston, MA 02110"
+        }
+      }
+    },
+    "tools-3": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A103",
+          "new_address": "30 Maple Drive, Portland, OR 97201"
+        }
+      }
+    },
+    "tools-4": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A104",
+          "new_address": "40 Pine Street, Seattle, WA 98101"
+        }
+      }
+    },
+    "tools-5": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A105",
+          "new_address": "50 Oak Avenue, Austin, TX 78701"
+        }
+      }
+    },
+    "tools-6": {
+      "kind": "tool_call_exact",
+      "expected": {
+        "name": "update_shipping_address",
+        "arguments": {
+          "order_id": "A106",
+          "new_address": "60 Elm Court, Denver, CO 80201"
+        }
+      }
+    }
+  }
+}

@@ -90,6 +90,7 @@ class ReviewSummary:
     max_output_tokens: int
     varying_request_ids: list[str]
     description: str | None
+    model: str
 
 
 def build_review(
@@ -258,4 +259,5 @@ def validate_review(
         review.configuration.max_output_tokens,
         varying,
         checks.description if checks else None,
+        review.configuration.model,
     )

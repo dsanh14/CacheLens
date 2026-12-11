@@ -1,0 +1,42 @@
+{
+  "version": "1.0.0",
+  "description": "Explicit acceptance criteria for a synthetic Harbor Books support workload. These are not production logs.",
+  "requests": {
+    "support-1": {
+      "kind": "json_exact",
+      "expected": {
+        "standard_shipping_days": 5
+      }
+    },
+    "support-2": {
+      "kind": "json_exact",
+      "expected": {
+        "express_shipping_days": 2
+      }
+    },
+    "support-3": {
+      "kind": "json_exact",
+      "expected": {
+        "return_window_days": 30
+      }
+    },
+    "support-4": {
+      "kind": "json_exact",
+      "expected": {
+        "refund_processing_days": 7
+      }
+    },
+    "support-5": {
+      "kind": "json_exact",
+      "expected": {
+        "warehouse_city": "Portland"
+      }
+    },
+    "support-6": {
+      "kind": "json_exact",
+      "expected": {
+        "gift_cards_expire": false
+      }
+    }
+  }
+}

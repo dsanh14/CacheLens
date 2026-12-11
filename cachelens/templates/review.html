@@ -6,7 +6,8 @@
   <p id="verification-review-state" class="review-state">Task checks not evaluated.</p>
   {% else %}
   <p id="verification-completion"><strong>{{ review.completion_total }} evaluated outputs completed</strong>
-    across both variants and every trial · output budget {{ review.max_output_tokens }} tokens per output.</p>
+    across both variants and every trial · output budget {{ review.max_output_tokens }} tokens per output.
+    <br>Requested model: {{ review.model }}</p>
   <p id="verification-review-state" class="review-state {{ review.state }}">
     {% if review.state == "review_required" %}<strong>Task checks passed — human review required</strong>
     {% elif review.state == "failed" %}<strong>Task check failed</strong>

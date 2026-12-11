@@ -1,6 +1,7 @@
 """Publish verification artifacts without replacing inputs or another process's files."""
 
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -38,7 +39,19 @@ def publish_new(path: Path, data: bytes) -> None:
 
 def write_diagnostics(output: Path, payload: dict) -> Path:
     """Use a unique attempt path; never make a failed replay look like verified JSON."""
-    data = (json.dumps(payload, indent=2, ensure_ascii=True, allow_nan=False) + "\n").encode()
+
+    def diagnostic_value(value):
+        if isinstance(value, float) and not math.isfinite(value):
+            return repr(value)
+        if isinstance(value, dict):
+            return {key: diagnostic_value(item) for key, item in value.items()}
+        if isinstance(value, list | tuple):
+            return [diagnostic_value(item) for item in value]
+        return value
+
+    data = (
+        json.dumps(diagnostic_value(payload), indent=2, ensure_ascii=True, allow_nan=False) + "\n"
+    ).encode()
     fd, name = tempfile.mkstemp(dir=output.parent, prefix=f"{output.stem}.failed-", suffix=".json")
     path = Path(name)
     try:

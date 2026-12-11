@@ -1,3 +1,4 @@
+import json
 import os
 
 import pytest
@@ -77,3 +78,17 @@ def test_diagnostics_get_new_paths_and_cannot_be_mistaken_for_verified_results(t
     assert paths[0] != paths[1]
     assert all(p.read_text().find('"error"') >= 0 for p in paths)
     assert not (tmp_path / "v.json").exists()
+
+
+def test_invalid_nonfinite_usage_is_retained_as_diagnostic_text(tmp_path):
+    # Invalid server numbers cannot prevent partial failure evidence from being saved.
+    path = artifacts.write_diagnostics(
+        tmp_path / "v.json",
+        {
+            "state": "error",
+            "evidence": [{"completion_tokens": float("nan")}],
+        },
+    )
+    data = json.loads(path.read_text())
+    assert data["evidence"][0]["completion_tokens"] == "nan"
+    assert "NaN" not in path.read_text()

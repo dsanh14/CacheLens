@@ -64,6 +64,17 @@ Note (Diego, 2026-10-24): Claude's own tests for the "strict" loader covered fie
 
 ## Marc
 
+- **2026-12-10 — inspect outputs before changing the model (Codex-assisted).**
+  A local replay matched the cache projection but reported zero strict output
+  agreement. Inspecting every saved trial showed repeatable wording differences,
+  changed tool arguments, and responses ending inside sentences or JSON under
+  the harness's 32-token cap. Marc selected a report-only task-review design:
+  retain finish reasons, reject incomplete evaluated outputs, use coherent
+  examples, and show explicit task checks separately from strict agreement.
+  Prompting lesson: ask for raw per-trial evidence and define the verdict policy
+  before proposing a model migration or relaxing a threshold. The implementation
+  stays on a local branch; this note records no upstream release or approval.
+
 - **2026-12-08 — public absence does not prove private setup is missing (Codex-assisted).**
   The package's PyPI endpoint returned 404, but Marc's account activity showed
   a pending publisher already existed. Pending publishers create the project

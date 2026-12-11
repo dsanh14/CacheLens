@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Local branch `CAC-44-verify-review-local`; no push, PR, merge, hosted sample update, release tag, or publication.
+- Branch `CAC-44-verify-review-local`; Marc subsequently authorized a feature-branch push and Qwen3 demo configuration. No PR, main merge, hosted sample update, release tag, or publication.
 - Do not change Diego-owned modules or Contracts 1–3; use infrastructure review attachments.
 - Configurable output budget defaults to 256; temperature remains 0; warmup uses one output token and is excluded from evaluation.
 - Only explicit stop termination with valid usage is complete. Truncated evaluated responses cannot produce a verified result.
@@ -95,7 +95,7 @@
 - [ ] Use the local CPU engine for deliberate truncation and full two-trial verification of both workloads; keep actual No win outcomes and record finish reasons.
 - [ ] Build wheel/sdist; install the wheel in a fresh environment and exercise CLI analysis, review validation and HTML generation. Keep the version unchanged pending a separate release decision and identify the branch commit in local evidence.
 - [ ] Obtain a fresh whole-branch review; fix important findings with regression tests and rerun appropriate checks.
-- [ ] Commit local changes, summarize concrete test results, branch and demo commands. Do not push or publish.
+- [ ] Commit changes and push only the feature branch after validation/review, as subsequently requested. Summarize concrete test results and demo commands; do not merge or publish.
 
 ## Execution choice
 

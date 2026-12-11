@@ -135,6 +135,50 @@ uv run cachelens verify trace.jsonl -o verified.json \
 
 `--vllm-url`, `--revision`, `--block-size` (the server's) and `--restart-command` are required. The revision shown is the one the CI gate pins for the default `Qwen/Qwen2.5-0.5B-Instruct` model. Use the revision your server was started with. A recommendation counts as a win only when the recommended prompts cached more tokens and the outputs agree at least `--threshold` of the time (0.95 by default). The measured results land in the `verification` block of the `AnalysisResult`, labeled `measured`. It needs a running vLLM server, but no GPU: the official vLLM CPU image works ([gate results](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify-gate.md)). See [`docs/specs/verify.md`](https://github.com/dsanh14/CacheLens/blob/main/docs/specs/verify.md).
 
+### Completion and task review (unreleased source branch)
+
+This source checkout adds `--max-output-tokens` (default 256), records finish
+reasons and output usage, and rejects truncated evaluated answers before a
+verified result can be written. The one-token warmup is separate from evaluated
+answers. A failed replay saves partial failure diagnostics at a new path printed
+by the CLI. Each verify output, review, and evidence destination must be new;
+choose a fresh directory when repeating a run.
+
+Optional `--checks` accepts a JSON file containing explicit expectations for
+every request ID. Supported checks are `text_one_of` (enumerated approved answers),
+`json_exact` (equal JSON values), and `tool_call_exact` (one complete call with
+the exact tool and arguments). These checks do not infer meaning or execute tools.
+Without a checks file, task correctness is **not evaluated**.
+
+```sh
+tokenizer_dir="$PWD/.superpowers/qwen3-tokenizer"
+uv run python -m scripts.prepare_qwen3_tokenizer --output "$tokenizer_dir"
+run_dir="$(mktemp -d /tmp/cachelens-review-XXXXXX)"
+uv run python -m cachelens verify examples/verification/support-trace.jsonl \
+  -o "$run_dir/verified.json" --checks examples/verification/support-checks.json \
+  --vllm-url http://127.0.0.1:8000 \
+  --tokenizer "$tokenizer_dir" --model Qwen/Qwen3-0.6B \
+  --revision c1899de289a04d12100db370d81485cdf75e47ca --block-size 32 \
+  --restart-command "docker restart cachelens-vllm" --trials 2 \
+  --max-output-tokens 256 --evidence "$run_dir/evidence.json"
+
+uv run python -m cachelens report "$run_dir/verified.json" \
+  --review "$run_dir/verified.review.json" -o "$run_dir/report.html"
+```
+
+The matching review JSON is written alongside the verified result by default;
+`--review-output` changes its destination. `report --review` validates its binding
+to the exact verified JSON and displays completion details, every trial's
+outputs, and original/recommended task-check scores. Reports remain offline and
+self-contained. Old results without review evidence remain readable, with
+completion status shown as unrecorded.
+
+Strict output agreement and its existing win rule are unchanged. Differing
+outputs that pass the supplied checks show **Task checks passed — human review
+required**; a task pass never upgrades a recorded No win. The report stores no
+approval. See [the coherent synthetic examples](examples/verification/README.md)
+for expectations, limitations, and a tool-call workload.
+
 ## Sample report
 
 A [public synthetic sample](https://dsanh14.github.io/CacheLens/) demonstrates

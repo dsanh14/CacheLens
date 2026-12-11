@@ -1,9 +1,17 @@
 # Complete replay outputs and report-only task review
 
 Date: 2026-12-10
-Status: design for Marc's approval; implementation has not started
+Status: approved by Marc; implementation and validation in progress
 Scope: replay infrastructure, CLI, report, realistic examples, validation, and release
 Design base: main b8bb230 (published CLI remains 0.0.1)
+
+Subsequent user steering: Marc first required local-only implementation, then
+explicitly authorized pushing the feature branch and requested Qwen3-0.6B using
+the existing Docker/Colima CPU runtime. That overrides the earlier model-migration
+exclusion for the demo configuration. Keep shared contracts and product defaults
+unchanged; configure a pinned local tokenizer with explicit non-thinking mode,
+mount the same template into the server, and pass the model/tokenizer explicitly.
+There is still no authorization to merge main, publish PyPI, or update hosting.
 
 ## Intent and decisions
 

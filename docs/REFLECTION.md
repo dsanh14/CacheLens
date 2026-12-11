@@ -73,7 +73,7 @@ Note (Diego, 2026-10-24): Claude's own tests for the "strict" loader covered fie
   examples, and show explicit task checks separately from strict agreement.
   Prompting lesson: ask for raw per-trial evidence and define the verdict policy
   before proposing a model migration or relaxing a threshold. The implementation
-  stays on a local branch; this note records no upstream release or approval.
+  stays on a feature branch; this note records no upstream release or approval.
 
 - **2026-12-08 — public absence does not prove private setup is missing (Codex-assisted).**
   The package's PyPI endpoint returned 404, but Marc's account activity showed

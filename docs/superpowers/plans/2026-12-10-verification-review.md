@@ -95,8 +95,20 @@
 - [x] Use the local CPU engine for deliberate truncation and full two-trial verification of both workloads; keep actual No win outcomes and record finish reasons.
 - [x] Build wheel/sdist; install the wheel in a fresh environment and exercise CLI analysis, review validation and HTML generation. Keep the version unchanged pending a separate release decision and identify the branch commit in local evidence.
 - [x] Obtain a fresh whole-branch review; fix important findings with regression tests and rerun appropriate checks.
-- [ ] Commit changes and push only the feature branch after validation/review, as subsequently requested. Summarize concrete test results and demo commands; do not merge or publish.
+- [x] Commit changes and push only the feature branch after validation/review, as subsequently requested. Summarize concrete test results and demo commands; do not merge or publish.
 
 ## Execution choice
 
 Marc approved the design and explicitly requested implementation on a branch without upstream changes. Execute inline without an additional permission round. A fresh reviewer checks the whole branch after implementation; review does not authorize pushing.
+
+## Completed validation
+
+- Final source suite: 786 passed; 97% combined coverage. Ruff lint and formatting passed.
+- Independent whole-branch review: nine findings addressed with regression checks (setup-order correction was prose only); no re-review loop.
+- Semgrep: 151 Python rules, 38 files, zero findings.
+- Qwen2.5: both coherent six-request workloads completed two trials per variant; deliberate one-token truncation rejected with evidence retained.
+- Qwen3-0.6B: two-request tools smoke, one trial per variant; both variants passed 2/2 explicit task checks, strict agreement 1/2, review required. Cached-token share 0% to 42%; zero prompt mismatches. This is demo readiness evidence, not a benchmark or full Qwen3 workload validation.
+- Wheel/sdist rebuilt; fresh Python 3.11 wheel installation analyzed the six-request Qwen3 trace and rendered the real bound review report outside the checkout. The installed verify command exposes the new options.
+- Feature branch pushed. Main, PRs, package releases, and hosting remain unchanged.
+
+Decisions: raw evidence and copied expectations are authoritative; derived task scores are recomputed on validation. A separate per-template task-score aggregate table is deferred; request-level task evidence retains template IDs. Preserve the worktree and prepared runtime for Marc's demo.

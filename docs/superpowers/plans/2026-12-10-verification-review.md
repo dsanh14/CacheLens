@@ -1,0 +1,102 @@
+# Verification Review Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Preserve complete replay evidence and display explicit task checks separately from strict agreement, on a local branch only.
+
+**Architecture:** Keep Contracts 1–3 and the strict win rule unchanged. Extend the infrastructure backend's internal completion records, validate declarative expectations, and bind a separate review file to the existing verified JSON. The offline report renders both documents after cross-validation.
+
+**Tech Stack:** Python 3.11+, Pydantic, Typer, Jinja2, pytest, uv; existing vLLM CPU runtime.
+
+**Spec:** `docs/superpowers/specs/2026-12-10-verification-review-design.md`
+
+## Global Constraints
+
+- Local branch `CAC-44-verify-review-local`; no push, PR, merge, hosted sample update, release tag, or publication.
+- Do not change Diego-owned modules or Contracts 1–3; use infrastructure review attachments.
+- Configurable output budget defaults to 256; temperature remains 0; warmup uses one output token and is excluded from evaluation.
+- Only explicit stop termination with valid usage is complete. Truncated evaluated responses cannot produce a verified result.
+- Preserve every trial, raw outputs, completion status, and partial diagnostics.
+- Keep strict agreement/win unchanged; task passes never promote No win; no approval workflow or LLM judge.
+- Verify requires fresh destination paths, publishes without replacement, and publishes verified JSON last.
+- Unknown metadata is not a task pass; checks require exact request coverage before inference.
+- No new dependencies, external model calls in unit tests, or modification of original prompts/files.
+- Use concise idiomatic code and focused modules; every new test starts with a one-line intent comment and exercises a distinct behavior.
+
+## Review Focus
+
+- A finishing frame can precede a separate usage frame; completion metadata must survive both.
+- A later trial can fail even when the representative first-trial output passes; task scoring must cover all trials.
+- JSON booleans, duplicate keys, non-finite numbers, and additional tool arguments must not pass accidentally.
+- A valid review file for a different result, or a destination created concurrently, must never be accepted/overwritten.
+- Failed publication can leave orphaned review/evidence files; old verified results and unrelated inputs must remain intact.
+
+---
+
+### Task 1: Complete replay evidence
+
+**Files:** Modify `cachelens/vllm.py`, `tests/test_vllm.py`; add `tests/test_completion.py`.
+
+**Interfaces:** Produce `Completion` and `read_completion(lines, started_at)` with TTFT, text, prompt/output usage and finish reason. Preserve `read_stream`'s three-value compatibility API. `VllmEngine(..., max_output_tokens=256)` retains richer dictionaries in `evidence` and projects existing public replay fields explicitly.
+
+- [ ] Write failing tests for split finishing/usage frames, rejected length/missing finish metadata, retained offending output, one-token warmup exclusion, and configurable evaluated budget.
+- [ ] Run `uv run pytest tests/test_completion.py -q`; expected failure because the richer parser/budget behavior is absent.
+- [ ] Implement the parser and backend changes; record trial evidence incrementally before returning/raising.
+- [ ] Update the existing external-server double to supply actual terminal/usage frames; preserve the old helper characterization test.
+- [ ] Run `uv run pytest tests/test_completion.py tests/test_vllm.py -q`; expected all pass.
+- [ ] Commit the replay changes with `Linear: CAC-44`.
+
+### Task 2: Declarative task checks and review binding
+
+**Files:** Add `cachelens/task_checks.py`, `cachelens/review.py`, `tests/test_task_checks.py`, `tests/test_review.py`.
+
+**Interfaces:** `load_checks(path, request_ids)` returns validated `TaskChecks`; `check_output(text, expectation)` returns a failure reason or None. `build_review(...)` constructs a versioned `ReviewFile` containing copied checks, hashes, configuration and raw evidence. `validate_review(review, result, result_bytes)` returns derived per-request and per-template summaries after binding/coverage/measurement checks.
+
+- [ ] Write failing tests for approved paraphrases, exact JSON/tool-call rules, added arguments, duplicates, non-finite numbers, bool/number differences, missing coverage, later-trial failure and result-hash mismatch.
+- [ ] Run `uv run pytest tests/test_task_checks.py tests/test_review.py -q`; expected failure because these interfaces are absent.
+- [ ] Implement strict manifest parsing and pure validators using existing dependencies.
+- [ ] Implement review serialization and validation against actual verified result bytes, IDs, engine, trial counts and representative statistics; derive task/strict comparisons from raw outputs.
+- [ ] Run the task's tests; expected all pass.
+- [ ] Commit the checks/review changes with `Linear: CAC-44`.
+
+### Task 3: CLI and safe artifact publication
+
+**Files:** Add `cachelens/artifacts.py`, `tests/test_artifacts.py`; modify `cachelens/cli.py`, `tests/test_verify_cli.py`, `tests/test_report_cli.py`.
+
+**Interfaces:** `publish_new(path, data)` stages bytes in a sibling file and atomically publishes without replacing an existing destination. Verify adds `--max-output-tokens`, `--checks`, `--review-output`; default sidecar is `output.with_suffix('.review.json')`. Report adds `--review` and passes a validated attachment to rendering.
+
+- [ ] Write failing tests for destination/input collisions, pre-inference checks validation, output budget propagation, preserved failed replay evidence, result-last publication, concurrent destination creation and existing-file preservation.
+- [ ] Run `uv run pytest tests/test_artifacts.py tests/test_verify_cli.py tests/test_report_cli.py -q`; expected new behavior failures.
+- [ ] Implement exclusive publication and CLI integration; error messages distinguish failed replay, diagnostics, and orphaned artifacts without claiming a new verified result.
+- [ ] Update the scripted engine boundary to retain realistic completion metadata while preserving the public ReplayResult shape.
+- [ ] Run the task's tests; expected all pass.
+- [ ] Commit the CLI/artifact changes with `Linear: CAC-44`.
+
+### Task 4: Offline report-only review
+
+**Files:** Modify `cachelens/report.py`, `cachelens/templates/report.html`, `tests/test_report.py`, `tests/test_report_cli.py`; add `tests/test_review_report.py`.
+
+**Interfaces:** `render_report(result, review=None)` retains the existing one-argument API. Review details expose completion status, original/recommended task scores, per-trial outputs and checker explanations without mutating recorded strict wins.
+
+- [ ] Write failing tests for task-pass/strict-difference review state, task failures despite a recorded strict win, absent checks/legacy metadata, escaped malicious output, and a self-contained offline report.
+- [ ] Run `uv run pytest tests/test_review_report.py -q`; expected failures until rendering supports attachments.
+- [ ] Add separate strict/task labels, expandable evidence and neutral CPU timing wording; never introduce an overall approval/Win badge from task checks.
+- [ ] Run `uv run pytest tests/test_report.py tests/test_report_cli.py tests/test_review_report.py -q`; expected all pass.
+- [ ] Commit report changes with `Linear: CAC-44`.
+
+### Task 5: Realistic examples and whole-branch verification
+
+**Files:** Add support/tool examples under `examples/verification/`, associated expectation manifests and tests; update `README.md`, `docs/REFLECTION.md` as warranted, and record local evidence under ignored scratch.
+
+**Interfaces:** Versioned traces use unchanged RequestRecord format; check manifests use TaskChecks v1. Source examples are not advertised as wheel contents.
+
+- [ ] Add independent acceptance tests for coherent support facts, supplied address arguments and meaningful negative controls, then create the example traces/manifests.
+- [ ] Run the entire offline suite, lint, format and schema consistency checks; expected all pass without changing shared schemas.
+- [ ] Use the local CPU engine for deliberate truncation and full two-trial verification of both workloads; keep actual No win outcomes and record finish reasons.
+- [ ] Build wheel/sdist; install the wheel in a fresh environment and exercise CLI analysis, review validation and HTML generation. Keep the version unchanged pending a separate release decision and identify the branch commit in local evidence.
+- [ ] Obtain a fresh whole-branch review; fix important findings with regression tests and rerun appropriate checks.
+- [ ] Commit local changes, summarize concrete test results, branch and demo commands. Do not push or publish.
+
+## Execution choice
+
+Marc approved the design and explicitly requested implementation on a branch without upstream changes. Execute inline without an additional permission round. A fresh reviewer checks the whole branch after implementation; review does not authorize pushing.

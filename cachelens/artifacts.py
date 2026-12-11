@@ -23,10 +23,11 @@ def preflight_destinations(destinations: dict[str, Path], inputs: list[Path]) ->
             raise ValueError(f"{label}: {path.parent} must be an existing writable directory")
 
 
-def publish_new(path: Path, data: bytes) -> None:
-    """Publish a fully written private sibling inode using an exclusive hard link."""
+def publish_new(path: Path, data: bytes) -> Path | None:
+    """Publish exclusively; return a staging path if post-publication cleanup fails."""
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-")
     staged = Path(name)
+    leftover = None
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
@@ -34,7 +35,13 @@ def publish_new(path: Path, data: bytes) -> None:
             os.fsync(stream.fileno())
         os.link(staged, path)
     finally:
-        staged.unlink(missing_ok=True)
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError:
+            # The link commits publication. Cleanup must neither reverse that success
+            # nor replace the original error if writing/linking failed.
+            leftover = staged
+    return leftover
 
 
 def write_diagnostics(output: Path, payload: dict) -> Path:

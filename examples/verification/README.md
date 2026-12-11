@@ -31,8 +31,15 @@ Pass the prepared directory to CacheLens and mount its `chat_template.jinja`
 into the server. CacheLens sends those rendered token IDs directly to the model;
 changing server-only chat settings would not configure the analysis renderer.
 
+Prepare the tokenizer once, before configuring the server:
+
+```sh
+tokenizer_dir="$PWD/.superpowers/qwen3-tokenizer"
+uv run python -m scripts.prepare_qwen3_tokenizer --output "$tokenizer_dir"
+```
+
 For the existing Apple Silicon Docker/Colima runtime, the tested ARM64 CPU image
-can be configured as follows after preparing `tokenizer_dir`. This creates a
+can be configured as follows. This creates a
 container; preserve an existing container under another name before reusing its
 name. It does not install or replace Docker or Colima.
 
@@ -55,8 +62,6 @@ of the model card's sampling benchmarks. The product-wide default tokenizer and
 existing Linux CI baseline remain unchanged; the demo commands select Qwen3 explicitly.
 
 ```sh
-tokenizer_dir="$PWD/.superpowers/qwen3-tokenizer"
-uv run python -m scripts.prepare_qwen3_tokenizer --output "$tokenizer_dir"
 workload=support  # use tools for the second workload
 run_dir="$(mktemp -d /tmp/cachelens-review-XXXXXX)"
 

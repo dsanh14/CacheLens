@@ -138,3 +138,31 @@ def test_review_round_trip_keeps_the_copied_expectations_and_binding():
     restored = review.ReviewFile.model_validate_json(attachment.model_dump_json())
     assert review.validate_review(restored, result, data).state == "passed"
     assert restored.checks_sha256 == attachment.checks_sha256
+
+
+def test_missing_output_text_is_not_an_observed_empty_answer():
+    # A later trial's missing answer invalidates the attachment instead of changing its score.
+    _, _, attachment = review_bundle()
+    payload = json.loads(attachment.model_dump_json())
+    del payload["evidence"][1]["trials"][2]["requests"][0]["output_text"]
+    with pytest.raises(ValueError, match="output_text"):
+        review.ReviewFile.model_validate(payload)
+
+
+def test_original_prompt_counts_must_agree_with_recorded_mismatch_ids():
+    # Preserving aggregates cannot hide contradictory per-request prompt measurements.
+    result, data, attachment = review_bundle()
+    attachment.evidence[0].trials[0].requests[0].prompt_tokens = 90
+    attachment.evidence[0].trials[0].requests[1].prompt_tokens = 110
+    with pytest.raises(ValueError, match="mismatch"):
+        review.validate_review(attachment, result, data)
+
+
+def test_synchronized_accepted_trial_variation_is_disclosed_without_variant_regression():
+    # Matching paired trials pass their task review while repeated-trial variation remains visible.
+    result, data, attachment = review_bundle()
+    for variant in attachment.evidence:
+        variant.trials[1].requests[0].output_text = "okay"
+    summary = review.validate_review(attachment, result, data)
+    assert summary.state == "passed"
+    assert summary.varying_request_ids == ["r1"]

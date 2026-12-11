@@ -8,6 +8,7 @@ detect, so nothing here sorts or normalizes it.
 
 from __future__ import annotations
 
+import io
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
@@ -116,23 +117,33 @@ def read_jsonl(path: str | Path) -> list[RequestRecord]:
 
     ``request_id`` must be unique within the file; a repeat is rejected.
     """
-    records = []
-    first_line: dict[str, int] = {}  # request_id -> line it first appeared on
     with Path(path).open(encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, start=1):
-            if not line.strip():
-                continue
-            try:
-                record = RequestRecord.from_dict(json.loads(line))
-            except (ValueError, TypeError) as exc:
-                raise ValueError(f"{path}: line {lineno}: {exc}") from exc
-            if record.request_id in first_line:
-                raise ValueError(
-                    f"{path}: line {lineno}: duplicate request_id {record.request_id!r} "
-                    f"(first on line {first_line[record.request_id]})"
-                )
-            first_line[record.request_id] = lineno
-            records.append(record)
+        return _read_jsonl_lines(fh, path)
+
+
+def read_jsonl_bytes(data: bytes, source: str | Path = "<snapshot>") -> list[RequestRecord]:
+    """Parse the same captured bytes used to identify a verification run."""
+    with io.TextIOWrapper(io.BytesIO(data), encoding="utf-8") as fh:
+        return _read_jsonl_lines(fh, source)
+
+
+def _read_jsonl_lines(lines: Iterable[str], source: str | Path) -> list[RequestRecord]:
+    records = []
+    first_line: dict[str, int] = {}
+    for lineno, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            record = RequestRecord.from_dict(json.loads(line))
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"{source}: line {lineno}: {exc}") from exc
+        if record.request_id in first_line:
+            raise ValueError(
+                f"{source}: line {lineno}: duplicate request_id {record.request_id!r} "
+                f"(first on line {first_line[record.request_id]})"
+            )
+        first_line[record.request_id] = lineno
+        records.append(record)
     return records
 
 

@@ -400,7 +400,7 @@ def verify(
     Sends the log's prompts to the server at --vllm-url and restarts it before each trial.
     """
     from cachelens.analyze import AnalysisConfig
-    from cachelens.records import read_jsonl
+    from cachelens.records import read_jsonl_bytes
     from cachelens.render import Renderer
     from cachelens.review import build_review, digest, validate_review
     from cachelens.task_checks import load_checks
@@ -420,7 +420,7 @@ def verify(
     try:
         preflight_destinations(destinations, [trace, *([checks] if checks is not None else [])])
         trace_bytes = trace.read_bytes()
-        records = read_jsonl(trace)
+        records = read_jsonl_bytes(trace_bytes, trace)
         expectations = load_checks(checks, [r.request_id for r in records]) if checks else None
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc), param_hint="'TRACE'") from None
@@ -491,6 +491,13 @@ def verify(
         raise typer.Exit(1)
     typer.echo(_verification_summary(res.verification))
     published = []
+
+    def publish(path: Path, data: bytes) -> None:
+        leftover = publish_new(path, data)
+        published.append(str(path))
+        if leftover is not None:
+            typer.echo(f"published {path}; could not remove staging file {leftover}", err=True)
+
     try:
         serialized = (res.model_dump_json(indent=2) + "\n").encode()
         attachment = build_review(
@@ -510,13 +517,11 @@ def verify(
                     f"{score.trial_passed}/{score.trial_total} trial outputs passed"
                 )
         if evidence is not None:
-            publish_new(evidence, (json.dumps(engine.evidence, indent=2) + "\n").encode())
-            published.append(str(evidence))
+            publish(evidence, (json.dumps(engine.evidence, indent=2) + "\n").encode())
             typer.echo(f"wrote {evidence}")
-        publish_new(review_output, (attachment.model_dump_json(indent=2) + "\n").encode())
-        published.append(str(review_output))
+        publish(review_output, (attachment.model_dump_json(indent=2) + "\n").encode())
         typer.echo(f"wrote review {review_output}")
-        publish_new(output, serialized)
+        publish(output, serialized)
     except (OSError, ValueError) as exc:
         typer.echo(
             f"could not save the result: {exc}; no new verified result was published. "

@@ -78,6 +78,26 @@ def test_duplicate_manifest_keys_are_not_silently_replaced():
         task_checks.parse_checks('{"version":"1.0.0","version":"2.0.0"}', [])
 
 
+def test_loading_preserves_manifest_bytes_including_crlf(tmp_path):
+    # The copied expectation file must hash exactly like the supplied Windows-format input.
+    original = (
+        json.dumps(
+            {
+                "version": "1.0.0",
+                "description": "Windows file",
+                "requests": {"r1": {"kind": "text_one_of", "answers": ["ok"]}},
+            },
+            indent=2,
+        )
+        .replace("\n", "\r\n")
+        .encode()
+    )
+    path = tmp_path / "checks.json"
+    path.write_bytes(original)
+    checks = task_checks.load_checks(path, ["r1"])
+    assert checks.source_json.encode() == original
+
+
 def test_nonfinite_and_unknown_expectations_are_rejected():
     # A malformed checker cannot become an implicit pass or unsupported semantic judge.
     for expectation in [

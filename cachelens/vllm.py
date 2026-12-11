@@ -8,6 +8,7 @@ import http.client
 import json
 import math
 import re
+import subprocess
 import time
 import urllib.request
 from collections.abc import Callable, Iterable, Sequence
@@ -93,7 +94,7 @@ def read_completion(lines: Iterable[bytes], started_at: float) -> Completion:
                 raise ValueError("expected one streamed completion")
             if choices:
                 choice = choices[0]
-                chunk = choice.get("text") or ""
+                chunk = choice.get("text", "")
                 finish = choice.get("finish_reason")
                 if not isinstance(chunk, str) or (
                     finish is not None and not isinstance(finish, str)
@@ -173,14 +174,19 @@ class VllmEngine:
         runs = []
         counters = {"prefix_cache_queries": QUERIES, "prefix_cache_hits": HITS, "unit": "tokens"}
         self.evidence.append({"variant": variant, "counters": counters, "trials": runs})
-        for _ in range(trials):
+        for trial_index in range(trials):
             trial = {"requests": [], "queries": 0, "hits": 0}
             runs.append(trial)
             try:
                 self._trial(prompts, trial)
-            except (OSError, ValueError, http.client.HTTPException) as exc:
+            except (
+                OSError,
+                ValueError,
+                http.client.HTTPException,
+                subprocess.CalledProcessError,
+            ) as exc:
                 trial["error"] = f"{type(exc).__name__}: {exc}"
-                raise
+                raise ValueError(f"{variant} trial {trial_index + 1}: {exc}") from exc
         rows = []
         for samples in zip(*(run["requests"] for run in runs), strict=True):
             ttfts = tuple(s["ttft_s"] for s in samples)

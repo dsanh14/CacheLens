@@ -59,6 +59,21 @@ def test_partial_stream_preserves_text_but_cannot_be_measured(tail):
         completion.require_complete()
 
 
+@pytest.mark.parametrize("invalid_text", [False, 0, [], None])
+def test_falsey_nontext_chunks_are_not_silently_discarded(invalid_text):
+    # A malformed terminal chunk cannot certify a previously generated prefix as complete.
+    events = [
+        {"choices": [{"text": "prefix"}]},
+        {"choices": [{"text": invalid_text, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 2}},
+    ]
+    lines = [b"data: " + json.dumps(e).encode() for e in events] + [b"data: [DONE]"]
+    result = vllm.read_completion(lines, 0)
+    assert result.output_text == "prefix"
+    with pytest.raises(ValueError):
+        result.require_complete()
+
+
 class CompletionServer:
     def __init__(self, truncate=False):
         self.payloads = []
@@ -112,7 +127,7 @@ def test_truncated_evaluated_request_is_retained_before_failure(renderer):
     server = CompletionServer(truncate=True)
     engine = make_engine(renderer, server)
     records = read_jsonl(Path(__file__).parent / "fixtures/replay-trace.jsonl")[:1]
-    with pytest.raises(ValueError, match="length"):
+    with pytest.raises(ValueError, match=r"recommended trial 1.*length"):
         engine.replay(records, variant="recommended", trials=1)
     trial = engine.evidence[0]["trials"][0]
     assert engine.evidence[0]["variant"] == "recommended"

@@ -211,6 +211,28 @@ def test_incomplete_task_check_coverage_is_rejected_before_engine_creation(trace
     assert engine.made == []
 
 
+def test_verify_hashes_and_replays_one_trace_snapshot(trace, tmp_path, monkeypatch):
+    # Rotating a live log after capture cannot bind execution to different input bytes.
+    import hashlib
+
+    original = trace.read_bytes()
+    read = cli.Path.read_bytes
+
+    def rotate_after_capture(path):
+        data = read(path)
+        if path == trace:
+            trace.write_text("the live log rotated\n")
+        return data
+
+    monkeypatch.setattr(cli.Path, "read_bytes", rotate_after_capture)
+    output = tmp_path / "v.json"
+    run = _run(trace, output)
+    assert run.exit_code == 0, run.output
+    saved = json.loads((tmp_path / "v.review.json").read_text())
+    assert saved["trace_sha256"] == hashlib.sha256(original).hexdigest()
+    assert len(AnalysisResult.model_validate_json(output.read_bytes()).requests) == 12
+
+
 @pytest.mark.parametrize("option", ["--output", "--evidence", "--review-output"])
 def test_existing_verify_destinations_fail_before_inference(trace, tmp_path, engine, option):
     # A new attempt cannot overwrite previous results or review evidence.
@@ -403,6 +425,20 @@ def test_evidence_is_written_before_the_result(trace, tmp_path, monkeypatch):
     run = _run(trace, tmp_path / "o.json", "--evidence", str(tmp_path / "e.json"))
     assert run.exit_code == 0, run.output
     assert written == ["e.json", "o.review.json", "o.json"]
+
+
+def test_staging_cleanup_failure_keeps_successful_result(trace, tmp_path, monkeypatch):
+    # A cleanup warning must not claim that a committed verified result is missing.
+    def deny_unlink(path, *args, **kwargs):
+        raise PermissionError("directory became read-only")
+
+    monkeypatch.setattr(cli.Path, "unlink", deny_unlink)
+    output = tmp_path / "o.json"
+    run = _run(trace, output)
+    assert run.exit_code == 0, run.output
+    assert output.exists() and output.with_suffix(".review.json").exists()
+    assert "could not remove staging file" in run.output
+    assert "no new verified result" not in run.output
 
 
 @pytest.mark.parametrize(

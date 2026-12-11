@@ -92,3 +92,16 @@ def test_invalid_nonfinite_usage_is_retained_as_diagnostic_text(tmp_path):
     data = json.loads(path.read_text())
     assert data["evidence"][0]["completion_tokens"] == "nan"
     assert "NaN" not in path.read_text()
+
+
+def test_cleanup_failure_does_not_undo_successful_publication(tmp_path, monkeypatch):
+    # Once the final inode is linked, cleanup trouble must not report publication failure.
+    target = tmp_path / "out.json"
+
+    def deny_unlink(path, *args, **kwargs):
+        raise PermissionError("directory became read-only")
+
+    monkeypatch.setattr(artifacts.Path, "unlink", deny_unlink)
+    leftover = artifacts.publish_new(target, b"complete result")
+    assert target.read_bytes() == b"complete result"
+    assert leftover is not None and leftover.read_bytes() == b"complete result"

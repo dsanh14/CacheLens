@@ -23,7 +23,7 @@ class _Model(BaseModel):
 
 class ReviewRow(_Model):
     request_id: str
-    output_text: str = ""
+    output_text: str
     prompt_tokens: int | None = Field(default=None, ge=1, strict=True)
     cached_tokens: int | None = Field(default=None, ge=0, strict=True)
     ttft_s: float | None = Field(default=None, ge=0)
@@ -150,6 +150,14 @@ def _validate_rows(review: ReviewFile, result: AnalysisResult) -> None:
             ):
                 raise ValueError("review trial counters do not match its request measurements")
         first = variant.trials[0].requests
+        if variant.variant == "original":
+            mismatches = {
+                row.request_id
+                for row, simulated in zip(first, result.requests, strict=True)
+                if row.prompt_tokens != simulated.prompt_tokens
+            }
+            if mismatches != set(verification.simulation_gap.original.prompt_mismatch_request_ids):
+                raise ValueError("review prompt counts contradict recorded prompt mismatches")
         measured = getattr(verification, variant.variant)
         if (
             sum(r.prompt_tokens for r in first) != measured.stats.prompt_tokens
@@ -249,7 +257,7 @@ def validate_review(
     elif any(s.passed != s.total for s in scores.values()):
         state = "failed"
     else:
-        state = "review_required" if differs or varying else "passed"
+        state = "review_required" if differs else "passed"
     return ReviewSummary(
         state,
         scores["original"],

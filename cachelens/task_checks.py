@@ -91,7 +91,7 @@ def parse_checks(text: str, request_ids: list[str]) -> TaskChecks:
 
 
 def load_checks(path: Path, request_ids: list[str]) -> TaskChecks:
-    return parse_checks(path.read_text(encoding="utf-8"), request_ids)
+    return parse_checks(path.read_bytes().decode("utf-8"), request_ids)
 
 
 def _equal(a: Any, b: Any) -> bool:

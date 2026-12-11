@@ -21,10 +21,17 @@ def metrics(queries, hits):
 
 
 def sse(prompt_tokens):
+    usage = json.dumps(
+        {
+            "choices": [],
+            "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": 2},
+        }
+    )
     return io.BytesIO(
         b'data: {"choices":[{"text":"o"}]}\n'
         b'data: {"choices":[{"text":"k"}]}\n'
-        + f'data: {{"choices":[],"usage":{{"prompt_tokens":{prompt_tokens}}}}}\n'.encode()
+        b'data: {"choices":[{"text":"","finish_reason":"stop"}]}\n'
+        + f"data: {usage}\n".encode()
         + b"data: [DONE]\n"
     )
 
